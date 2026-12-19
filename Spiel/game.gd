@@ -13,6 +13,13 @@ var reward_sound=true
 const Ticket=preload("res://ticket.gd")
 const NEED=Ticket.UNLOCK
 var ticket=Ticket.new()
+var waiting
+var serial=0
+const WAREHOUSE=5
+const BRIEF=6
+const VICTORY=7
+var depot
+var intro_time=0.0
 const Supply=preload("res://supply.gd")
 var supply=Supply.new()
 var checkpoint=0.0
@@ -67,7 +74,7 @@ var pieces=[]
 var group
 var thickness=12
 var selection=-1
-var old_batches=[]
+var hatch
 var motortime=0.0
 var grain_clock=0.0
 var stroke_dist=0.0
@@ -93,6 +100,9 @@ func _ready():
 	testmode="--check" in OS.get_cmdline_user_args() or "--verify" in OS.get_cmdline_user_args()
 	fit_window()
 	create_space()
+	hatch=preload("res://hatch.gd").new()
+	add_child(hatch)
+	hatch.build(self)
 	sfx=preload("res://sound.gd").new()
 	add_child(sfx)
 	var stage=CanvasLayer.new()
@@ -101,29 +111,105 @@ func _ready():
 	ui.game=self
 	stage.add_child(ui)
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if testmode:savefile="user://test-%s.cfg"%OS.get_process_id()
+	if testmode:
+		savefile="user://test-%s.cfg"%OS.get_process_id()
+		supply.started=true
 	else:restore()
 	load_loaf()
+	show_pending()
 	if testmode:
 		sfx.muted=true
 		var qa=load("res://verify.gd").new()
 		add_child(qa)
 		qa.start(self)
 
+func new_ticket(delivery,qty):
+	var slip=Ticket.new()
+	serial=maxi(serial,orders)+1
+	var mixed=false
+	if delivery:
+		mixed=qty!=Supply.LARGE and supply.bulk_intro and (supply.batches==1 or rng.randf()<0.58)
+	else:
+		mixed=orders==14 or rng.randf()<0.55
+	slip.issue(serial-1,next_odd,found,rng,qty,delivery,mixed)
+	if delivery:
+		slip.letter=qty==Supply.LARGE or not supply.bulk_intro
+		supply.bulk_intro=true
+	return slip
+
+func counter_ticket():
+	return new_ticket(false,supply.retail_size(orders,next_odd,rng))
+
+func pending_delivery():
+	if ticket.wholesale and not ticket.complete():return ticket
+	return waiting if waiting and waiting.wholesale else null
+
+func can_swap():
+	return waiting and (state in [ORDER,ENTER] or (state==CUT and cutn==0 and progress==0 and not auto_cut()))
+
+func exchange():
+	var previous=ticket
+	ticket=waiting
+	waiting=previous
+
+func swap_tickets():
+	if not can_swap():return
+	if group:group.queue_free()
+	if shell_shadow:shell_shadow.queue_free()
+	exchange()
+	wait_for_item()
+	show_pending()
+	save()
+
+func offer_delivery():
+	if ticket.wholesale:return
+	# Do not replace a shipment when a single bag has already been packed.
+	if waiting and not waiting.packed() and waiting.qty!=Supply.LARGE and supply.invitation_ready():
+		waiting=null
+	if not waiting:
+		var qty=supply.order_size(rng)
+		if qty==0:return
+		waiting=new_ticket(true,qty)
+	if waiting.letter and not ticket.packed() and state==ORDER:
+		exchange()
+
 func issue_ticket():
+	var same_slip=ticket.number>0 and not ticket.complete()
 	if ticket.rejected:
 		ticket.retry()
+	elif same_slip:
+		ticket.prepare_next()
 	else:
-		var qty=supply.order_size(rng)
-		if qty>1 and qty!=Supply.LARGE and supply.bulk_intro and orders>=next_odd:qty=1
-		ticket.issue(orders,next_odd,found,rng,qty)
-		ticket.letter=qty==Supply.LARGE or (qty>1 and not supply.bulk_intro)
-		if qty>1:supply.bulk_intro=true
+		if waiting and not waiting.wholesale:
+			ticket=waiting
+			waiting=null
+		else:ticket=counter_ticket()
+		state=ORDER
+		offer_delivery()
 	wait_for_item()
+	if same_slip:receipt_age=1.0
+	show_pending()
+	save()
+
+func show_pending():
+	if supply.status==Supply.SIGNED:open_menu(VICTORY)
+	elif not supply.started or ticket.letter:open_menu(BRIEF)
+
+func accept_letter():
+	if menu==VICTORY:
+		supply.status=Supply.ARCHIVED
+		offer_delivery()
+		notice_age=0.0
+	elif menu==BRIEF:
+		supply.started=true
+		ticket.letter=false
+	else:return
+	open_menu(0)
 	save()
 
 func wait_for_item():
 	state=ORDER
+	ui.hitboxes.clear()
 	group=null
 	shell_shadow=null
 	packet=null
@@ -138,7 +224,7 @@ func wait_for_item():
 	sync_tool(0)
 
 func load_loaf():
-	if ticket.number!=orders+1 or saved_state in [SEAL,MOVE]:
+	if not ticket.number or saved_state in [SEAL,MOVE]:
 		issue_ticket()
 		return
 	if saved_state==ORDER or selection<0:
@@ -176,7 +262,7 @@ func save():
 	var cuts=[]
 	for i in cutn:cuts.append(pieces[i].b-pieces[i].a)
 	data.set_value("bakery","supply",supply.store())
-	data.set_value("bakery","sample",[ticket.qty,ticket.rejected,ticket.letter])
+	data.set_value("bakery","dispatch",[serial,ticket.store(),waiting.store() if waiting else {}])
 	data.set_value("bakery","shop",[money,orders,levels,motor,robot,labeling,tool,thickness,sfx.muted,next_odd,found])
 	data.set_value("bakery","collection",[owned_tools,owned_boards,board_id,reward_sound])
 	data.set_value("bakery","ticket",[ticket.number,ticket.item,ticket.width,ticket.labels])
@@ -196,8 +282,7 @@ func restore():
 	labeling=shop[5];tool=shop[6];thickness=shop[7];sfx.muted=shop[8]
 	next_odd=shop[9];found=shop[10]
 	supply.restore(data.get_value("bakery","supply",{}),orders)
-	var sample=data.get_value("bakery","sample",[1,false,false])
-	ticket.qty=sample[0];ticket.rejected=sample[1];ticket.letter=sample[2]
+	var dispatch=data.get_value("bakery","dispatch",[])
 	var collection=data.get_value("bakery","collection",[])
 	if collection.size()==4:
 		owned_tools=collection[0];owned_boards=collection[1]
@@ -209,7 +294,19 @@ func restore():
 		owned_boards=[true,false,false,false]
 		board_id=0
 	select_board(board_id)
-	ticket.number=order[0];ticket.item=order[1];ticket.width=order[2];ticket.labels=order[3]
+	ticket=Ticket.new()
+	waiting=null
+	if dispatch.size()==3:
+		serial=dispatch[0]
+		ticket.restore(dispatch[1])
+		if not dispatch[2].is_empty():
+			waiting=Ticket.new()
+			waiting.restore(dispatch[2])
+	else:
+		ticket.number=order[0];ticket.item=order[1];ticket.width=order[2];ticket.labels=order[3]
+		serial=ticket.number
+		ticket.lines=[ticket.entry(ticket.item,ticket.width,1)]
+		if work[0] in [SEAL,MOVE]:ticket.lines[0].done=1
 	saved_state=work[0];selection=work[1];saved_pieces=work[2];saved_progress=work[3]
 	saved_z=work[4];saved_drawn=work[5];saved_mm=work[6];machine_running=work[7]
 	if work.size()==9:
@@ -219,6 +316,7 @@ func restore():
 
 func reset_game():
 	supply=Supply.new();checkpoint=0.0;notice_age=0.0
+	supply.started=testmode
 	owned_tools=[true,false,false];owned_boards=[true,false,false,false]
 	board_id=0;select_board(0);ui.category=0
 	levels=[0,0,0,0,0]
@@ -226,8 +324,7 @@ func reset_game():
 	peeling=false
 	money=0;orders=0;thickness=12
 	motor=false;robot=false;menu=0;carrying=false
-	for batch in old_batches:batch.queue_free()
-	old_batches.clear()
+	waiting=null;serial=0
 	if group:group.queue_free()
 	if shell_shadow:shell_shadow.queue_free()
 	for chip in shavings:chip.node.queue_free()
@@ -367,6 +464,7 @@ func buy(i):
 
 func toggle(i):
 	if not levels[i]:return
+	if i==2:carrying=false;key_target=0;playing=false
 	if i==2:motor=not motor;machine_running=false
 	if i==3:robot=not robot
 	if i==4:labeling=not labeling
@@ -482,39 +580,52 @@ func drop_tag(at,automatic=false):
 	ticket.grade(type_id,widths,picked_tag,centered,automatic,levels[1])
 	if not ticket.rejected:
 		money+=supply.accept(ticket)
-		orders+=1
+		if ticket.complete():orders+=1
 		if type_id>=4:
 			found[type_id-4]+=1
 			next_odd=orders+(rng.randi_range(5,7) if supply.bulk_intro else rng.randi_range(2,4))
 	state=SEAL;phase=0;stamped=0.0;misdrop=0
 	machine_running=false
 	if ticket.rejected:nudge("品种、厚度和标签需与订单一致")
-	elif orders in NEED:nudge("新品解锁  ·  "+DE[NEED.find(orders)])
+	elif ticket.complete() and orders in NEED:nudge("新品解锁  ·  "+DE[NEED.find(orders)])
 	elif type_id>=4 and found.count(0)==0 and found[type_id-4]==1:nudge("三种奇怪的切片都集齐了！")
 	save()
 
 func expand_line():
 	var cost=supply.price()
-	if cost<0 or supply.shipped<Supply.BULK:return
+	if cost<0 or not supply.bulk_intro:return
+	if not supply.batches:
+		nudge("先交付第一笔供货单")
+		return
 	if money<cost:
 		nudge("还差 "+euros(cost-money))
 		return
 	money-=cost
 	supply.level+=1
+	if supply.level==1:supply.automatic=true
 	sfx.play("ding",1.14,-7)
 	save()
 
 func produce(dt):
 	notice_age=maxf(0.0,notice_age-dt)
 	if supply.jobs.is_empty():return
-	var closed=supply.advance(dt)
+	var loading_id=ticket.number if state in [SEAL,MOVE] else -1
+	var closed=supply.advance(dt,loading_id)
 	for job in closed:
-		var pay=job.qty*job.unit
+		var pay=job.value
 		money+=pay
 		batch_notice="#%04d  ·  %d 袋已交付    %s"%[job.id,job.qty,euros(pay)]
 		notice_age=3.0
 	if not closed.is_empty():
-		sfx.play("ding",1.0,-10,true)
+		if supply.status==Supply.SIGNED:
+			open_menu(VICTORY)
+			sfx.play("perfect",1.0,-5,true)
+		else:
+			sfx.play("ding",1.0,-10,true)
+			if not ticket.wholesale and state not in [SEAL,MOVE]:
+				offer_delivery()
+				if ticket.letter:wait_for_item()
+				show_pending()
 	checkpoint+=dt
 	if checkpoint>=4.0 or not closed.is_empty():
 		checkpoint=0.0
@@ -640,8 +751,11 @@ func advance(dt):
 	if not notes.is_empty():
 		notes[1]-=dt
 		if notes[1]<0:notes=[]
-	if menu in [0,5]:produce(dt)
-	if menu:return
+	if menu in [0,WAREHOUSE]:produce(dt)
+	if menu:
+		intro_time+=dt
+		if menu in [WAREHOUSE,VICTORY]:depot.update(dt)
+		if menu!=WAREHOUSE or state not in [SEAL,MOVE]:return
 	# Start the printer on the first frame of the receipt slide.
 	if receipt_age==0.0 and dt>0.0:sfx.play("receipt",1.0,-7.0,true)
 	receipt_age+=dt
@@ -654,11 +768,6 @@ func advance(dt):
 	motortime-=dt
 
 	dust(dt)
-	for i in old_batches.size():
-		if state==MOVE:break
-		var b=old_batches[i]
-		var end=Vector3(-1.72+i*5.79,0.21,-6.14)
-		b.position=b.position.lerp(end,1-exp(-4.1*dt))
 	if state==ORDER:
 		if not ticket.needs_choice() and phase>=1.0:
 			begin(ticket.item,true)
@@ -692,26 +801,25 @@ func advance(dt):
 				sfx.tally(i,ticket.marks[i])
 		if previous<STAMP_AT and phase>=STAMP_AT:
 			sfx.play("perfect" if ticket.marks.count(true)==4 else "stamp",1.0,-5.5,true)
-		if phase>2.65:
+		if phase>(2.65 if ticket.complete() else 1.55):
 			state=MOVE
 			phase=0
-			sfx.play("tear",1.0,-6.0,true)
+			if ticket.complete():sfx.play("tear",1.0,-6.0,true)
+			else:sfx.play("film",1.1,-13)
 	elif state==MOVE:
 		var t=smoothstep(0.0,MOVE_TIME,phase)
-		group.position=Vector3(start_x-0.64,PIECE_H,0).lerp(Vector3(-1.72,0.21,-6.14),t)
-		group.position.y+=1.13*sin(PI*t)
-		group.rotation.y=0.23*(1-t)
-		for j in old_batches.size():old_batches[j].position.x=-1.72+5.79*(j+t)
+		hatch.pass_bag(self,t)
 		shell_shadow.scale.z=1.0-t
 		if phase>=MOVE_TIME:
-			if ticket.rejected:group.queue_free()
-			else:old_batches.push_front(group)
-			while old_batches.size()>3:old_batches.pop_back().queue_free()
+			group.queue_free()
 			shell_shadow.queue_free()
 			group=null
 			for c in shavings:c.node.queue_free()
 			shavings.clear()
+			var first_freight=supply.batches==1 and supply.last.id==ticket.number
+			var to_depot=ticket.complete() and (ticket.qty==Supply.LARGE or first_freight)
 			issue_ticket()
+			if to_depot and menu==0:open_menu(WAREHOUSE)
 			return
 	elif state==ENTER:
 		if previous<0.15 and phase>=0.15:sfx.fall(type_id)
@@ -739,11 +847,24 @@ func advance(dt):
 	sync_tool(dt)
 
 func open_menu(id):
+	if id==WAREHOUSE and not supply.bulk_intro:return
 	carrying=false
 	playing=false
 	peeling=false
 	key_target=0
 	menu=id
+	intro_time=0.0
+	if id in [WAREHOUSE,VICTORY]:
+		if not depot:
+			depot=preload("res://warehouse.gd").new()
+			add_child(depot)
+			depot.build(self)
+		depot.show()
+		depot.cam.current=true
+		depot.update(0)
+	elif depot:
+		depot.hide()
+		camera.current=true
 	notes=[]
 	ui.hitboxes.clear()
 	ui.queue_redraw()
@@ -764,6 +885,9 @@ func flip_size():
 
 func _input(e):
 	if e is InputEventKey and not e.echo:
+		if menu in [BRIEF,VICTORY]:
+			if e.pressed and e.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:accept_letter()
+			return
 		if e.keycode==KEY_SPACE:
 			playing=e.pressed and not menu and state==BAG
 			if e.pressed and not menu and state==CUT and motor:start_motor()
@@ -774,9 +898,13 @@ func _input(e):
 		if not e.pressed:return
 		if e.keycode==KEY_ESCAPE or e.keycode==KEY_P:open_menu(0 if menu else 1)
 		elif e.keycode==KEY_F:flip_size()
+		elif e.keycode==KEY_W and supply.bulk_intro and menu in [0,WAREHOUSE]:open_menu(0 if menu else WAREHOUSE)
 		elif e.keycode==KEY_TAB:open_menu(0 if menu else 2)
 		elif not menu:
 			match e.keycode:
+				KEY_Q:swap_tickets()
+				KEY_R:
+					if state in [ORDER,CUT,ENTER]:toggle(2)
 				KEY_LEFT,KEY_MINUS:change_width(-1)
 				KEY_RIGHT,KEY_EQUAL:change_width(1)
 				KEY_B:

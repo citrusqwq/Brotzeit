@@ -1,17 +1,18 @@
 extends RefCounted
 
-# A receipt is a sample. Only closed shipments count toward the next contract.
+# A receipt can contain two different recipes. Retail never goes on the belt.
 const BULK=100
 const INVITATION=500
 const LARGE=1000
-const LANES=[1,2,4,8]
-const COST=[1200,3800,8900]
-const SECONDS_PER_BAG=0.60
+const LANES=[0,1,2,4,8]
+const COST=[6500,4500,8000,13500]
 enum { NOT_STARTED, RUNNING, SIGNED, ARCHIVED }
 
 var shipped=0
+var freight=0
 var jobs=[]
 var level=0
+var automatic=false
 var credit=0.0
 var batches=0
 var status=NOT_STARTED
@@ -21,7 +22,7 @@ var bulk_intro=false
 var started=false
 
 func rate():
-	return LANES[level]/SECONDS_PER_BAG
+	return LANES[level]
 
 func price():
 	return COST[level] if level<COST.size() else -1
@@ -34,66 +35,102 @@ func reserved():
 	for job in jobs:count+=job.qty
 	return count
 
-func made():
-	var count=shipped
-	for job in jobs:count+=job.done
-	return count
+func retail_size(orders,odd,rng):
+	if orders<14 or orders>=odd or shipped==BULK-1:return 1
+	return 2 if orders==14 or rng.randf()<0.32 else 1
+
+func invitation_ready():
+	return status==NOT_STARTED and shipped>=INVITATION and batches>0 and jobs.is_empty()
 
 func order_size(rng):
-	if shipped<BULK or status==RUNNING or status==SIGNED:return 1
-	if status==ARCHIVED:return [20,50,100][rng.randi_range(0,2)]
-	if shipped>=INVITATION and jobs.is_empty():return LARGE
-	# Keep taking individual orders while the last pallets are being finished.
-	if reserved()>=INVITATION:return 1
-	var options=[5,10]
-	if shipped>=150:options=[10,20]
-	if shipped>=250:options=[20,50]
-	if shipped>=400:options=[50,100]
-	var qty=5 if not bulk_intro else options[rng.randi_range(0,1)]
-	return mini(qty,INVITATION-reserved())
+	if shipped<BULK or status in [RUNNING,SIGNED]:return 0
+	if not bulk_intro:return 5
+	if invitation_ready():return LARGE
+	if jobs.size()>=3 or (status==NOT_STARTED and reserved()>=INVITATION and not jobs.is_empty()):return 0
+	if batches==1 and jobs.is_empty():return 10
+	var options=[5,10,10,15]
+	if shipped>=200:options=[10,15,20,20]
+	if shipped>=300:options=[10,20,30,50]
+	if shipped>=400:options=[10,20,50,100]
+	# A player who prefers to stay manual should still get manageable lots.
+	if level==0:options=[5,10,10]
+	return options[rng.randi_range(0,options.size()-1)]
+
+func use_line(t):
+	return t.wholesale and level>0 and automatic
 
 func accept(t):
-	if t.qty==1:
-		shipped+=1
-		return t.payout
-	# Freeze product, size and agreed price. Upgrades cannot reprice a queued lot.
-	var job={"id":t.number,"item":t.item,"width":t.width,"qty":t.qty,"done":1,
-		"unit":t.payout,"quality":t.marks.count(true)}
-	jobs.append(job)
+	if t.rejected or t.complete():return 0
+	var part=t.lines[t.row]
+	part.done+=1
+	part.auto=use_line(t) and part.done<part.qty
+	t.value+=t.payout*(1+part.qty-part.done if part.auto else 1)
+	if not t.complete():return 0
+	if not t.wholesale:
+		shipped+=t.qty
+		return t.value
+	var job={"id":t.number,"qty":t.qty,"done":t.packed(),"value":t.value,
+		"lines":t.lines.duplicate(true),"item":t.item,"width":t.width}
 	if t.qty==LARGE:
 		status=RUNNING
 		contract=job
+	if job.done==job.qty:
+		close_job(job)
+		return job.value
+	set_recipe(job)
+	jobs.append(job)
 	return 0
 
-func advance(seconds):
+func set_recipe(job):
+	for part in job.lines:
+		if part.done<part.qty:
+			job.item=part.item
+			job.width=part.width
+			return part
+	return {}
+
+func close_job(job):
+	shipped+=job.qty
+	freight+=job.qty
+	batches+=1
+	last=job
+	if job.qty==LARGE:
+		status=SIGNED
+		contract=job
+
+func advance(seconds,loading_id=-1):
 	var closed=[]
-	if jobs.is_empty():return closed
+	if jobs.is_empty() or jobs[0].id==loading_id:return closed
 	credit+=maxf(0.0,seconds)*rate()
 	while credit>=1.0 and jobs.size():
 		var job=jobs[0]
-		var n=mini(floori(credit),job.qty-job.done)
+		if job.id==loading_id:
+			credit=0.0
+			break
+		var part=set_recipe(job)
+		var n=mini(floori(credit),part.qty-part.done)
+		part.done+=n
 		job.done+=n
 		credit-=n
-		if job.done<job.qty:break
-		jobs.pop_front()
-		shipped+=job.qty
-		batches+=1
-		closed.append(job)
-		last=job
-		if job.qty==LARGE:
-			status=SIGNED
-			contract=job
+		if job.done==job.qty:
+			jobs.pop_front()
+			close_job(job)
+			closed.append(job)
+		elif part.done==part.qty:set_recipe(job)
 	if jobs.is_empty():credit=0.0
 	return closed
 
 func store():
-	return {"shipped":shipped,"jobs":jobs,"level":level,"credit":credit,"batches":batches,
-		"status":status,"last":last,"contract":contract,"bulk_intro":bulk_intro,"started":started}
+	return {"shipped":shipped,"freight":freight,"jobs":jobs,"level":level,"automatic":automatic,
+		"credit":credit,"batches":batches,"status":status,"last":last,"contract":contract,
+		"bulk_intro":bulk_intro,"started":started}
 
 func restore(data,old_count):
 	shipped=data.get("shipped",old_count)
+	freight=data.get("freight",0)
 	jobs=data.get("jobs",[])
 	level=data.get("level",0)
+	automatic=data.get("automatic",level>0)
 	credit=data.get("credit",0.0)
 	batches=data.get("batches",0)
 	status=data.get("status",NOT_STARTED)
@@ -102,3 +139,16 @@ func restore(data,old_count):
 	if status==RUNNING:contract=active()
 	bulk_intro=data.get("bulk_intro",false)
 	started=data.get("started",old_count>0)
+
+func rack_info(pending):
+	if status in [RUNNING,SIGNED]:
+		return {"title":"总部专单","count":contract.done,"per":50,"goal":LARGE}
+	if pending and pending.qty==LARGE:
+		return {"title":"总部专单","count":pending.packed(),"per":50,"goal":LARGE}
+	var total=freight
+	for job in jobs:total+=job.done
+	if pending:total+=pending.packed()
+	var per=5 if total<=100 else 20
+	if per==20:total-=100
+	var cap=20*per
+	return {"title":"门店供货","count":1+(total-1)%cap if total else 0,"per":per,"goal":cap}

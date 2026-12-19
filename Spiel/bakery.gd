@@ -345,11 +345,6 @@ func create_space():
 	timber(self,13,2.25,0.49,0.13,Vector3(0,0.18,-6.14),back)
 	box(self,Vector3(25.5,0.13,0.065),Vector3(0,0.05,-3.89),dark)
 	box(self,Vector3(25.5,0.022,0.012),Vector3(0,0.14,-3.849),gold)
-	box(self,Vector3(40,12,0.3),Vector3(0,4,-8.6),mat("314359"))
-	for i in range(-14,14):
-		box(self,Vector3(0.025,10,0.1),Vector3(i*0.75,4,-8.4),mat("182330"))
-	for i in range(-1,6):
-		box(self,Vector3(32,0.013,0.08),Vector3(0,i*0.48,-8.40),dark)
 	crumb_atlas.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/krume.png"))
 	bakery_atlas.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/backstube.png"))
 	for i in CN.size():

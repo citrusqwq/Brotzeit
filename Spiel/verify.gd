@@ -83,53 +83,296 @@ func check_seeds():
 		g.reset_game()
 	print("SEEDS PASS: 8-18 mm both seeded loaves keep every seed tint before and after the first cut")
 
+func economy_test():
+	# Sample the actual bread mix, with no packaging bonus or equipment spending.
+	var source=RandomNumberGenerator.new()
+	var until_cutter=[]
+	var earnings=[]
+	for trial in 100:
+		source.seed=1000+trial
+		var flow=g.Supply.new()
+		var wallet=0
+		var issued=0
+		var special=10
+		var seen=[0,0,0]
+		while flow.shipped<100:
+			var t=g.Ticket.new()
+			var qty=flow.retail_size(issued,special,source)
+			t.issue(issued,special,seen,source,qty,false,issued==14 or source.randf()<.55)
+			issued+=1
+			for i in qty:
+				t.grade(t.item,[t.width],t.item,true,false,0)
+				var pay=flow.accept(t)
+				if wallet<g.PRICES[2][0] and wallet+pay>=g.PRICES[2][0]:until_cutter.append(flow.shipped)
+				wallet+=pay
+				if t.item>=4:
+					seen[t.item-4]+=1
+					special=issued+source.randi_range(2,4)
+				if not t.complete():t.prepare_next()
+		assert(flow.shipped==100)
+		earnings.append(wallet)
+	until_cutter.sort()
+	earnings.sort()
+	assert(until_cutter.size()==100 and until_cutter[-1]<=20)
+	print("ECONOMY PASS: first cutter at ",until_cutter[0],"-",until_cutter[-1]," bags (median ",until_cutter[50],"); median after 100 bags ",g.euros(earnings[50]))
+
 func production_test():
 	var flow=g.Supply.new()
 	var t=g.Ticket.new()
-	for i in 100:
-		assert(flow.order_size(g.rng)==1)
-		t.issue(i,10,[0,0,0],g.rng)
-		t.grade(t.item,[t.width],t.item,true,false,0)
-		flow.accept(t)
-	assert(flow.shipped==100 and flow.order_size(g.rng)==5)
-	t.issue(100,100,[0,0,0],g.rng,5)
-	assert(t.item<4 and t.qty==5)
+	var count=0
+	var doubles=0
+	while flow.shipped<100:
+		assert(flow.order_size(g.rng)==0)
+		var size=flow.retail_size(count,10000,g.rng)
+		t.issue(count,10000,[0,0,0],g.rng,size,false,count%2==0)
+		if size==2:doubles+=1
+		var amount=0
+		for i in size:
+			amount+=t.grade(t.item,[t.width],t.item,true,false,0)
+			var paid=flow.accept(t)
+			if i==size-1:assert(paid==amount)
+			else:
+				assert(paid==0 and flow.jobs.is_empty())
+				t.prepare_next()
+		count+=1
+	assert(doubles>0 and flow.shipped==100 and flow.order_size(g.rng)==5)
+	assert(flow.freight==0 and flow.rate()==0)
+	t.issue(count,900,[0,0,0],g.rng,5,true)
 	t.grade(t.item,[t.width+1],t.item,true,false,0)
-	assert(t.rejected and not t.payout)
+	assert(t.rejected and not t.payout and not flow.accept(t))
 	t.retry()
-	t.grade(t.item,[t.width],t.item,true,false,0)
-	assert(flow.accept(t)==0 and flow.active().done==1)
-	t.issue(101,100,[0,0,0],g.rng,10)
-	t.grade(t.item,[t.width],t.item,false,false,0)
-	assert(flow.accept(t)==0 and flow.jobs.size()==2)
-	assert(flow.advance(1.0).is_empty() and flow.shipped==100)
-	assert(flow.advance(2.2).size()==1 and flow.shipped==105 and flow.active().done==2)
-	assert(flow.advance(50).size()==1 and flow.shipped==115)
-	assert(flow.advance(50).is_empty() and flow.credit==0)
-	flow.bulk_intro=true
-	while flow.shipped<500:
-		var qty=flow.order_size(g.rng)
-		assert(qty>=1 and qty<=100)
-		t.issue(102,10000,[0,0,0],g.rng,qty)
+	for i in 5:
 		t.grade(t.item,[t.width],t.item,true,false,0)
-		flow.accept(t)
-		flow.advance(80)
-	assert(flow.shipped==500 and flow.order_size(g.rng)==1000)
-	t.issue(155,30,[0,0,0],g.rng,1000)
+		var paid=flow.accept(t)
+		assert(flow.advance(999).is_empty() and flow.jobs.is_empty())
+		if i<4:
+			assert(paid==0 and flow.shipped==100)
+			t.prepare_next()
+		else:assert(paid==t.value and flow.shipped==105)
+	flow.bulk_intro=true
+	flow.level=1
+	flow.automatic=true
+	for i in 2:
+		t.issue(count+1+i,999,[0,0,0],g.rng,10,true,true)
+		var a=t.item
+		t.grade(a,[t.width],a,true,false,0)
+		assert(not flow.accept(t) and t.packed()==1)
+		t.prepare_next()
+		assert(a!=t.item)
+		t.grade(t.item,[t.width],t.item,false,false,0)
+		assert(not flow.accept(t) and flow.jobs.size()==i+1)
+	var first=flow.active()
+	assert(flow.advance(20,first.id).is_empty() and first.done==2)
+	assert(flow.advance(8.5).size()==1 and flow.shipped==115)
+	assert(flow.advance(7.5).size()==1 and flow.shipped==125)
+	assert(flow.advance(50).is_empty() and flow.credit==0)
+	flow.shipped=500
+	assert(flow.order_size(g.rng)==1000)
+	t.issue(155,30,[0,0,0],g.rng,1000,true)
 	t.grade(t.item,[t.width],t.item,true,false,0)
 	assert(flow.accept(t)==0 and flow.contract.done==1)
-	assert(flow.order_size(g.rng)==1)
+	assert(flow.order_size(g.rng)==0)
 	flow.advance(30)
 	var resumed=g.Supply.new()
 	resumed.restore(flow.store().duplicate(true),0)
-	assert(resumed.contract.done==51 and resumed.shipped==500)
-	resumed.level=3
-	assert(resumed.advance(80).size()==1 and resumed.shipped==1500)
+	assert(resumed.contract.done==31 and resumed.shipped==500)
+	resumed.level=4
+	assert(resumed.advance(130).size()==1 and resumed.shipped==1500)
 	assert(resumed.contract.done==1000 and resumed.status==g.Supply.SIGNED)
-	assert(resumed.advance(80).is_empty())
-	print("PRODUCTION PASS: 100 singles, queue, price, sample, 500 delivered, separate 1,000-bag contract")
+	assert(resumed.advance(130).is_empty())
+	print("PRODUCTION PASS: 100 counter bags, two recipes, paid line, independent freight, 1000 contract")
+
+func sample_order(mistake=false):
+	if g.ticket.needs_choice():g.choose(g.ticket.item)
+	run(2.0)
+	assert(g.state==g.CUT)
+	width_to(g.ticket.width if not mistake else (12 if g.ticket.width!=12 else 14))
+	cut_all()
+	g.pull(500)
+	run(.8)
+	g.pick_tag(g.ticket.item)
+	g.drop_tag(g.tag_center())
+	assert(g.state==g.SEAL)
+
+func supply_scene_test():
+	g.supply.started=false
+	g.show_pending()
+	run(0.6)
+	await shot("opening")
+	if full:g.accept_letter()
+	else:click(Vector2(883,629))
+	assert(not g.menu and g.supply.started)
+	g.reset_game()
+	g.next_odd=99999
+	g.orders=14
+	g.supply.shipped=14
+	g.ticket=g.counter_ticket()
+	g.wait_for_item()
+	assert(g.ticket.qty==2 and g.ticket.lines.size()==2)
+	run(.9)
+	await shot("bench")
+	g.open_menu(g.WAREHOUSE)
+	assert(not g.menu and not g.supply.level)
+	var receipt=g.ticket.number
+	sample_order()
+	assert(g.orders==14 and g.money==0 and g.ticket.packed()==1)
+	run(1.95)
+	await shot("window")
+	run(.7)
+	if full:reload_progress()
+	assert(g.ticket.number==receipt and g.ticket.row==1)
+	run(.8)
+	await shot("counter-two")
+	sample_order()
+	assert(g.money==g.ticket.value and g.orders==15 and g.supply.shipped==16)
+	run(3.6)
+	g.supply.shipped=99
+	g.money=6499
+	g.ticket=g.counter_ticket()
+	g.wait_for_item()
+	assert(g.ticket.qty==1)
+	sample_order()
+	run(3.7)
+	assert(g.menu==g.BRIEF and g.supply.shipped==100 and g.ticket.qty==5 and g.waiting)
+	await shot("first-bulk")
+	g.accept_letter()
+	run(.9)
+	await shot("sample")
+	var balance=g.money
+	receipt=g.ticket.number
+	g.expand_line()
+	assert(not g.supply.level)
+	sample_order(true)
+	assert(g.ticket.rejected and g.money==balance and g.supply.jobs.is_empty())
+	run(1)
+	await shot("reject")
+	run(2.7)
+	assert(not g.ticket.rejected and g.ticket.number==receipt and g.ticket.packed()==0)
+	for i in 5:
+		sample_order()
+		assert(g.supply.jobs.is_empty())
+		run(3.7)
+		if i==0:
+			assert(g.orders==16 and g.money==balance and g.supply.shipped==100)
+			if full:g.swap_tickets()
+			else:
+				await shot("one-of-five")
+				click(Vector2(162,472))
+			assert(not g.ticket.wholesale and g.waiting.packed()==1)
+			if full:reload_progress()
+			run(.7)
+			await shot("paired")
+			g.swap_tickets()
+			assert(g.ticket.number==receipt and g.ticket.packed()==1)
+		if i==2:
+			g.open_menu(g.WAREHOUSE)
+			await shot("manual")
+			g.open_menu(0)
+	assert(g.menu==g.WAREHOUSE and g.supply.shipped==105 and g.supply.freight==5)
+	assert(g.money==balance+g.supply.last.value)
+	await shot("warehouse")
+	var saved=g.money
+	g.money=6499
+	g.expand_line()
+	assert(g.money==6499 and g.supply.level==0)
+	g.money=saved
+	if full:g.expand_line()
+	else:click(Vector2(1148,623))
+	assert(g.money==saved-6500 and g.supply.level==1)
+	g.open_menu(0)
+	assert(not g.ticket.wholesale and g.waiting.qty==10)
+	g.swap_tickets()
+	assert(g.ticket.lines.size()==2)
+	run(.85)
+	await shot("mixed")
+	if not full:
+		click(Vector2(156,462))
+		assert(not g.supply.automatic)
+		click(Vector2(156,462))
+		assert(g.supply.automatic)
+	sample_order()
+	run(3.7)
+	assert(g.ticket.row==1 and g.supply.jobs.is_empty())
+	if full:reload_progress()
+	run(.85)
+	await shot("second-recipe")
+	sample_order()
+	var expected=g.ticket.value
+	balance=g.money
+	assert(g.supply.active().done==2 and g.money==balance)
+	g.open_menu(1)
+	run(5)
+	assert(g.supply.active().done==2)
+	g.open_menu(0)
+	run(3.7)
+	g.open_menu(g.WAREHOUSE)
+	assert(g.supply.active().done==2)
+	g.supply.freight=245
+	g.supply.shipped=345
+	g.depot.update(.03)
+	await shot("line")
+	run(9)
+	assert(g.supply.shipped==355 and g.money==balance+expected)
+	g.open_menu(0)
+	g.supply.shipped=499
+	g.waiting=null
+	g.ticket=g.new_ticket(false,1)
+	g.wait_for_item()
+	sample_order()
+	run(4)
+	assert(g.menu==g.BRIEF and g.ticket.qty==1000 and g.supply.contract.is_empty())
+	await shot("fax")
+	g.accept_letter()
+	run(.7)
+	await shot("big-ticket")
+	sample_order()
+	expected=g.ticket.value
+	balance=g.money
+	run(3.7)
+	assert(g.supply.status==g.Supply.RUNNING and g.menu==g.WAREHOUSE)
+	assert(g.supply.contract.done<3 and not g.ticket.wholesale)
+	g.produce(328.0)
+	g.depot.update(.3)
+	await shot("big-line")
+	g.open_menu(0)
+	if full:
+		g.save()
+		var done=g.supply.contract.done
+		reload_progress()
+		assert(g.supply.contract.done==done and g.supply.status==g.Supply.RUNNING)
+	sample_order()
+	run(3.7)
+	if g.ticket.packed()>0:
+		sample_order()
+		run(3.7)
+	assert(g.money>balance and g.supply.shipped>500 and g.supply.shipped<=502)
+	balance=g.money
+	var delivered=g.supply.shipped
+	g.produce(1100)
+	assert(g.menu==g.VICTORY and g.money==balance+expected and g.supply.shipped==delivered+1000)
+	await shot("signed")
+	g.accept_letter()
+	assert(g.supply.status==g.Supply.ARCHIVED and g.waiting)
+	g.produce(999.0)
+	assert(g.money==balance+expected)
+	# Two identical counter bags share one ticket even after the ending.
+	g.ticket=g.new_ticket(false,2)
+	g.ticket.lines=[g.ticket.entry(g.ticket.item,g.ticket.width,2)]
+	g.wait_for_item()
+	balance=g.money
+	receipt=g.ticket.number
+	sample_order()
+	if full:reload_progress()
+	else:run(3)
+	assert(g.ticket.number==receipt and g.ticket.row==0 and g.ticket.packed()==1 and g.money==balance)
+	sample_order()
+	assert(g.money==balance+g.ticket.value and g.supply.jobs.is_empty())
+	g.reset_game()
+	assert(g.supply.shipped==0 and g.supply.jobs.is_empty() and not g.supply.level)
+	print("SUPPLY PASS: side by side tickets, manual freight, mixed line, side sales, ending, reset")
 
 func unit_test():
+	economy_test()
 	production_test()
 	var order=g.Ticket.new()
 	var counts=[0,0,0]
@@ -162,6 +405,10 @@ func start(scene):
 	full="--verify" in OS.get_cmdline_user_args()
 	await get_tree().process_frame
 	unit_test()
+	if "--supply" in OS.get_cmdline_user_args():
+		await supply_scene_test()
+		get_tree().quit()
+		return
 	assert(g.sfx.fx.size()==41)
 	for sound in g.sfx.fx.values():assert(sound.get_length()>0.09)
 	# Exercise the real players through this test instance's silent mixer.
@@ -492,7 +739,7 @@ func start(scene):
 		assert(old.load(g.savefile)==OK)
 		old.erase_section_key("bakery","collection")
 		old.erase_section_key("bakery","supply")
-		old.erase_section_key("bakery","sample")
+		old.erase_section_key("bakery","dispatch")
 		var shop=old.get_value("bakery","shop")
 		shop[2][0]=2
 		old.set_value("bakery","shop",shop)
@@ -517,6 +764,7 @@ func start(scene):
 	run(0.55)
 	assert(g.sfx.idx==before_print)
 	await check_seeds()
+	await supply_scene_test()
 	print("RECEIPT PASS: marks on beat, pause, perfect and partial stamps, next slip")
 	print("AUDIO PASS: new tickets, mute, 12 manual and 8 motor pitches, gap, reload, next order")
 	print("EURO PASS: first perfect 50 cents, no slice money, retries, one payout, balance, upgrades")

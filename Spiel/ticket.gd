@@ -8,6 +8,10 @@ const FIRST_ODD=10
 const FIRST_WIDTHS=[12,14,10,16,11]
 var number=0
 var qty=1
+var wholesale=false
+var lines=[]
+var row=0
+var value=0
 var rejected=false
 var letter=false
 var item=-1
@@ -26,31 +30,48 @@ func bread_count():
 func needs_choice():
 	return item<4 and bread_count()>1
 
-func issue(done,odd,found,rng,quantity=1):
+func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false):
 	number=done+1
 	rejected=false
 	letter=false
 	qty=quantity
+	wholesale=delivery
+	value=0
+	row=0
 	marks=[]
 	caption=""
 	payout=0
 	var count=bread_count()
-	if done>=FIRST_ODD and done>=odd and qty==1:
+	if done>=FIRST_ODD and done>=odd and not wholesale and qty==1:
 		var unseen=[]
 		for i in 3:
 			if not found[i]:unseen.append(i+4)
-		item=unseen.pick_random() if unseen.size() else rng.randi_range(4,6)
+		item=unseen[rng.randi_range(0,unseen.size()-1)] if unseen.size() else rng.randi_range(4,6)
 	elif done in UNLOCK:
 		item=UNLOCK.find(done)
 	else:
 		var choices=range(count)
 		if count>2:choices.erase(item)
-		item=choices.pick_random()
+		item=choices[rng.randi_range(0,choices.size()-1)]
 	if done<FIRST_WIDTHS.size():width=FIRST_WIDTHS[done]
 	else:
 		var sizes=range(8,19)
 		sizes.erase(width)
-		width=sizes.pick_random()
+		width=sizes[rng.randi_range(0,sizes.size()-1)]
+	var first=quantity
+	if mixed and quantity>1 and count>1:
+		first=1 if quantity==2 else rng.randi_range(2,quantity-2)
+	lines=[entry(item,width,first)]
+	if first<quantity:
+		var other=(item+rng.randi_range(1,count-1))%count
+		lines.append(entry(other,rng.randi_range(8,18),quantity-first))
+	shuffle_labels()
+
+func entry(id,mm,amount):
+	return {"item":id,"width":mm,"qty":amount,"done":0,"auto":false}
+
+func shuffle_labels():
+	var count=bread_count()
 	# The right answer is always present, even on a one-off novelty order.
 	var others=range(count)
 	others.erase(item)
@@ -58,6 +79,40 @@ func issue(done,odd,found,rng,quantity=1):
 	labels=[item]
 	labels.append_array(others.slice(0,2))
 	labels.shuffle()
+
+func packed():
+	var total=0
+	for part in lines:total+=part.done
+	return total
+
+func complete():
+	for part in lines:
+		if not part.auto and part.done<part.qty:return false
+	return true
+
+func prepare_next():
+	retry()
+	if lines[row].auto or lines[row].done==lines[row].qty:row+=1
+	item=lines[row].item
+	width=lines[row].width
+	shuffle_labels()
+
+func store():
+	return {"number":number,"qty":qty,"wholesale":wholesale,"lines":lines,"row":row,"value":value,
+		"labels":labels,"rejected":rejected,"letter":letter}
+
+func restore(data):
+	number=data.number
+	qty=data.qty
+	wholesale=data.wholesale
+	lines=data.lines
+	row=data.row
+	value=data.value
+	labels=data.labels
+	item=lines[row].item
+	width=lines[row].width
+	rejected=data.rejected
+	letter=data.letter
 
 static func full_price(id,pack_level):
 	return roundi(BASE_CENTS[id]*(100+PACK_PERCENT*pack_level)/100.0)
@@ -73,9 +128,9 @@ func grade(actual,cut_widths,tag,centered,machine,pack_level):
 	for mm in cut_widths:
 		if mm!=width:exact=false
 	marks=[actual==item,exact,tag==item,centered]
-	rejected=qty>1 and not (marks[0] and marks[1] and marks[2])
+	rejected=wholesale and not (marks[0] and marks[1] and marks[2])
 	if rejected:
-		caption="重做样袋"
+		caption="退回这袋"
 		payout=0
 		return 0
 	var points=marks.count(true)
