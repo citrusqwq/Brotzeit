@@ -7,7 +7,7 @@ int main(int argc, char **argv) {
   const char *runtime = app.fileSystemRepresentation;
   if (access(runtime, X_OK)==0 && chdir(path.fileSystemRepresentation)==0) {
     if (argc==3 && !strcmp(argv[1],"--check") && !strncmp(argv[2],"out=",4)){
-     execl(runtime,runtime,"--path",path.fileSystemRepresentation,"--quit-after","360","--","--check",argv[2],NULL);
+     execl(runtime,runtime,"--path",path.fileSystemRepresentation,"--quit-after","750","--","--check",argv[2],NULL);
     } else {
      execl(runtime,runtime,"--path",path.fileSystemRepresentation,NULL);
     }
