@@ -13,6 +13,11 @@ var reward_sound=true
 const Ticket=preload("res://ticket.gd")
 const NEED=Ticket.UNLOCK
 var ticket=Ticket.new()
+const Supply=preload("res://supply.gd")
+var supply=Supply.new()
+var checkpoint=0.0
+var batch_notice=""
+var notice_age=0.0
 var savefile="user://orders-eur.cfg"
 var drawer_open=false
 var drawer_amount=0.0
@@ -42,7 +47,7 @@ var misdrop=0.0
 var state=ORDER
 var phase=0.0
 var money=0 # euro cents
-var packs=0
+var orders=0
 var levels=[0,0,0,0,0]
 var motor=false
 var robot=false
@@ -106,7 +111,14 @@ func _ready():
 		qa.start(self)
 
 func issue_ticket():
-	ticket.issue(packs,next_odd,found,rng)
+	if ticket.rejected:
+		ticket.retry()
+	else:
+		var qty=supply.order_size(rng)
+		if qty>1 and qty!=Supply.LARGE and supply.bulk_intro and orders>=next_odd:qty=1
+		ticket.issue(orders,next_odd,found,rng,qty)
+		ticket.letter=qty==Supply.LARGE or (qty>1 and not supply.bulk_intro)
+		if qty>1:supply.bulk_intro=true
 	wait_for_item()
 	save()
 
@@ -126,7 +138,7 @@ func wait_for_item():
 	sync_tool(0)
 
 func load_loaf():
-	if ticket.number!=packs+1 or saved_state in [SEAL,MOVE]:
+	if ticket.number!=orders+1 or saved_state in [SEAL,MOVE]:
 		issue_ticket()
 		return
 	if saved_state==ORDER or selection<0:
@@ -163,7 +175,9 @@ func save():
 	var data=ConfigFile.new()
 	var cuts=[]
 	for i in cutn:cuts.append(pieces[i].b-pieces[i].a)
-	data.set_value("bakery","shop",[money,packs,levels,motor,robot,labeling,tool,thickness,sfx.muted,next_odd,found])
+	data.set_value("bakery","supply",supply.store())
+	data.set_value("bakery","sample",[ticket.qty,ticket.rejected,ticket.letter])
+	data.set_value("bakery","shop",[money,orders,levels,motor,robot,labeling,tool,thickness,sfx.muted,next_odd,found])
 	data.set_value("bakery","collection",[owned_tools,owned_boards,board_id,reward_sound])
 	data.set_value("bakery","ticket",[ticket.number,ticket.item,ticket.width,ticket.labels])
 	data.set_value("bakery","work",[state,selection,cuts,progress,drag_z,drawn,length_mm,machine_running])
@@ -178,9 +192,12 @@ func restore():
 	var order=data.get_value("bakery","ticket",[])
 	var work=data.get_value("bakery","work",[])
 	if shop.size()!=11 or order.size()!=4 or work.size() not in [8,9]:return
-	money=shop[0];packs=shop[1];levels=shop[2];motor=shop[3];robot=shop[4]
+	money=shop[0];orders=shop[1];levels=shop[2];motor=shop[3];robot=shop[4]
 	labeling=shop[5];tool=shop[6];thickness=shop[7];sfx.muted=shop[8]
 	next_odd=shop[9];found=shop[10]
+	supply.restore(data.get_value("bakery","supply",{}),orders)
+	var sample=data.get_value("bakery","sample",[1,false,false])
+	ticket.qty=sample[0];ticket.rejected=sample[1];ticket.letter=sample[2]
 	var collection=data.get_value("bakery","collection",[])
 	if collection.size()==4:
 		owned_tools=collection[0];owned_boards=collection[1]
@@ -201,12 +218,13 @@ func restore():
 		money=floori(maxi(0,money-pending)/2.0)
 
 func reset_game():
+	supply=Supply.new();checkpoint=0.0;notice_age=0.0
 	owned_tools=[true,false,false];owned_boards=[true,false,false,false]
 	board_id=0;select_board(0);ui.category=0
 	levels=[0,0,0,0,0]
 	tool=0;labeling=false;next_odd=Ticket.FIRST_ODD;found=[0,0,0]
 	peeling=false
-	money=0;packs=0;thickness=12
+	money=0;orders=0;thickness=12
 	motor=false;robot=false;menu=0;carrying=false
 	for batch in old_batches:batch.queue_free()
 	old_batches.clear()
@@ -461,17 +479,46 @@ func drop_tag(at,automatic=false):
 	# Judge the measured cut intervals, excluding the uncut end piece.
 	var widths=[]
 	for i in cutn:widths.append(pieces[i].b-pieces[i].a)
-	var amount=ticket.grade(type_id,widths,picked_tag,centered,automatic,levels[1])
-	money+=amount
-	packs+=1
-	if type_id>=4:
-		found[type_id-4]+=1
-		next_odd=packs+rng.randi_range(2,4)
+	ticket.grade(type_id,widths,picked_tag,centered,automatic,levels[1])
+	if not ticket.rejected:
+		money+=supply.accept(ticket)
+		orders+=1
+		if type_id>=4:
+			found[type_id-4]+=1
+			next_odd=orders+(rng.randi_range(5,7) if supply.bulk_intro else rng.randi_range(2,4))
 	state=SEAL;phase=0;stamped=0.0;misdrop=0
 	machine_running=false
-	if packs in NEED:nudge("新品解锁  ·  "+DE[NEED.find(packs)])
+	if ticket.rejected:nudge("品种、厚度和标签需与订单一致")
+	elif orders in NEED:nudge("新品解锁  ·  "+DE[NEED.find(orders)])
 	elif type_id>=4 and found.count(0)==0 and found[type_id-4]==1:nudge("三种奇怪的切片都集齐了！")
 	save()
+
+func expand_line():
+	var cost=supply.price()
+	if cost<0 or supply.shipped<Supply.BULK:return
+	if money<cost:
+		nudge("还差 "+euros(cost-money))
+		return
+	money-=cost
+	supply.level+=1
+	sfx.play("ding",1.14,-7)
+	save()
+
+func produce(dt):
+	notice_age=maxf(0.0,notice_age-dt)
+	if supply.jobs.is_empty():return
+	var closed=supply.advance(dt)
+	for job in closed:
+		var pay=job.qty*job.unit
+		money+=pay
+		batch_notice="#%04d  ·  %d 袋已交付    %s"%[job.id,job.qty,euros(pay)]
+		notice_age=3.0
+	if not closed.is_empty():
+		sfx.play("ding",1.0,-10,true)
+	checkpoint+=dt
+	if checkpoint>=4.0 or not closed.is_empty():
+		checkpoint=0.0
+		save()
 
 func spawn_crumbs(count,x,y):
 	for i in count:
@@ -593,6 +640,7 @@ func advance(dt):
 	if not notes.is_empty():
 		notes[1]-=dt
 		if notes[1]<0:notes=[]
+	if menu in [0,5]:produce(dt)
 	if menu:return
 	# Start the printer on the first frame of the receipt slide.
 	if receipt_age==0.0 and dt>0.0:sfx.play("receipt",1.0,-7.0,true)
@@ -656,7 +704,8 @@ func advance(dt):
 		for j in old_batches.size():old_batches[j].position.x=-1.72+5.79*(j+t)
 		shell_shadow.scale.z=1.0-t
 		if phase>=MOVE_TIME:
-			old_batches.push_front(group)
+			if ticket.rejected:group.queue_free()
+			else:old_batches.push_front(group)
 			while old_batches.size()>3:old_batches.pop_back().queue_free()
 			shell_shadow.queue_free()
 			group=null

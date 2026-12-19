@@ -7,6 +7,9 @@ const UNLOCK=[0,5,8,12]
 const FIRST_ODD=10
 const FIRST_WIDTHS=[12,14,10,16,11]
 var number=0
+var qty=1
+var rejected=false
+var letter=false
 var item=-1
 var width=12
 var labels=[]
@@ -23,13 +26,16 @@ func bread_count():
 func needs_choice():
 	return item<4 and bread_count()>1
 
-func issue(done,odd,found,rng):
+func issue(done,odd,found,rng,quantity=1):
 	number=done+1
+	rejected=false
+	letter=false
+	qty=quantity
 	marks=[]
 	caption=""
 	payout=0
 	var count=bread_count()
-	if done>=FIRST_ODD and done>=odd:
+	if done>=FIRST_ODD and done>=odd and qty==1:
 		var unseen=[]
 		for i in 3:
 			if not found[i]:unseen.append(i+4)
@@ -56,11 +62,22 @@ func issue(done,odd,found,rng):
 static func full_price(id,pack_level):
 	return roundi(BASE_CENTS[id]*(100+PACK_PERCENT*pack_level)/100.0)
 
+func retry():
+	marks=[]
+	rejected=false
+	payout=0
+	caption=""
+
 func grade(actual,cut_widths,tag,centered,machine,pack_level):
 	var exact=not cut_widths.is_empty()
 	for mm in cut_widths:
 		if mm!=width:exact=false
 	marks=[actual==item,exact,tag==item,centered]
+	rejected=qty>1 and not (marks[0] and marks[1] and marks[2])
+	if rejected:
+		caption="重做样袋"
+		payout=0
+		return 0
 	var points=marks.count(true)
 	if points==4:caption=["刀工开挂","分毫不差","德国尺子精","稳如砧板"][number%4]
 	elif points<=1:caption="全靠想象"

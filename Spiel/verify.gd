@@ -83,7 +83,54 @@ func check_seeds():
 		g.reset_game()
 	print("SEEDS PASS: 8-18 mm both seeded loaves keep every seed tint before and after the first cut")
 
+func production_test():
+	var flow=g.Supply.new()
+	var t=g.Ticket.new()
+	for i in 100:
+		assert(flow.order_size(g.rng)==1)
+		t.issue(i,10,[0,0,0],g.rng)
+		t.grade(t.item,[t.width],t.item,true,false,0)
+		flow.accept(t)
+	assert(flow.shipped==100 and flow.order_size(g.rng)==5)
+	t.issue(100,100,[0,0,0],g.rng,5)
+	assert(t.item<4 and t.qty==5)
+	t.grade(t.item,[t.width+1],t.item,true,false,0)
+	assert(t.rejected and not t.payout)
+	t.retry()
+	t.grade(t.item,[t.width],t.item,true,false,0)
+	assert(flow.accept(t)==0 and flow.active().done==1)
+	t.issue(101,100,[0,0,0],g.rng,10)
+	t.grade(t.item,[t.width],t.item,false,false,0)
+	assert(flow.accept(t)==0 and flow.jobs.size()==2)
+	assert(flow.advance(1.0).is_empty() and flow.shipped==100)
+	assert(flow.advance(2.2).size()==1 and flow.shipped==105 and flow.active().done==2)
+	assert(flow.advance(50).size()==1 and flow.shipped==115)
+	assert(flow.advance(50).is_empty() and flow.credit==0)
+	flow.bulk_intro=true
+	while flow.shipped<500:
+		var qty=flow.order_size(g.rng)
+		assert(qty>=1 and qty<=100)
+		t.issue(102,10000,[0,0,0],g.rng,qty)
+		t.grade(t.item,[t.width],t.item,true,false,0)
+		flow.accept(t)
+		flow.advance(80)
+	assert(flow.shipped==500 and flow.order_size(g.rng)==1000)
+	t.issue(155,30,[0,0,0],g.rng,1000)
+	t.grade(t.item,[t.width],t.item,true,false,0)
+	assert(flow.accept(t)==0 and flow.contract.done==1)
+	assert(flow.order_size(g.rng)==1)
+	flow.advance(30)
+	var resumed=g.Supply.new()
+	resumed.restore(flow.store().duplicate(true),0)
+	assert(resumed.contract.done==51 and resumed.shipped==500)
+	resumed.level=3
+	assert(resumed.advance(80).size()==1 and resumed.shipped==1500)
+	assert(resumed.contract.done==1000 and resumed.status==g.Supply.SIGNED)
+	assert(resumed.advance(80).is_empty())
+	print("PRODUCTION PASS: 100 singles, queue, price, sample, 500 delivered, separate 1,000-bag contract")
+
 func unit_test():
+	production_test()
 	var order=g.Ticket.new()
 	var counts=[0,0,0]
 	for level in 36:
@@ -174,14 +221,14 @@ func start(scene):
 	await shot("first-tag")
 	mouse(label_at(0),true)
 	mouse(Vector2(4,4),false)
-	assert(g.packs==0 and g.state==g.LABEL and g.money==0)
+	assert(g.orders==0 and g.state==g.LABEL and g.money==0)
 	g.sfx.muted=false
 	mouse(label_at(0),true)
 	var first_voice=g.sfx.idx
 	mouse(g.tag_center(),false)
-	assert(g.ticket.marks==[true,true,true,true] and g.packs==1)
+	assert(g.ticket.marks==[true,true,true,true] and g.orders==1)
 	g.drop_tag(g.tag_center())
-	assert(g.money==50 and g.ticket.payout==50 and g.packs==1)
+	assert(g.money==50 and g.ticket.payout==50 and g.orders==1)
 	for i in 4:
 		run(0.10)
 		assert(g.sfx.idx==(first_voice+i+1)%g.sfx.voices.size())
@@ -199,7 +246,7 @@ func start(scene):
 	if full:
 		var balance=g.money
 		reload_progress()
-		assert(g.state==g.ORDER and g.packs==1 and g.money==balance)
+		assert(g.state==g.ORDER and g.orders==1 and g.money==balance)
 	else:
 		run(1.95)
 		assert(g.state==g.MOVE and g.ticket.number==1)
@@ -267,7 +314,7 @@ func start(scene):
 		else:run(1.0)
 		run(2.5)
 		await get_tree().process_frame
-	assert(g.packs==5 and g.state==g.ORDER and g.ticket.item==1)
+	assert(g.orders==5 and g.state==g.ORDER and g.ticket.item==1)
 	if full:reload_progress()
 	run(1.2)
 	assert(not g.group and g.ticket.labels.size()==2 and g.drawer_amount==1)
@@ -384,7 +431,7 @@ func start(scene):
 		if index in [8,9,11]:await shot("result%d"%index)
 		run(3.7)
 		await get_tree().process_frame
-	assert(g.packs==14)
+	assert(g.orders==14)
 	g.money=2695
 	g.buy(0)
 	assert(g.money==2595 and g.levels[0]==1 and g.motor)
@@ -444,6 +491,8 @@ func start(scene):
 		var old=ConfigFile.new()
 		assert(old.load(g.savefile)==OK)
 		old.erase_section_key("bakery","collection")
+		old.erase_section_key("bakery","supply")
+		old.erase_section_key("bakery","sample")
 		var shop=old.get_value("bakery","shop")
 		shop[2][0]=2
 		old.set_value("bakery","shop",shop)

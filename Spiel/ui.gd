@@ -203,7 +203,10 @@ func receipt_sheet(g):
 	text(g.DE[order.item],16,94,23 if order.item==2 else 26,ink,logo)
 	text(g.CN[order.item],17,121,17,ink,head)
 	text("切片厚度",17,152,16,faint,head)
-	text("%2d mm"%order.width,140,153,25,Color("a2451e"),mono)
+	if order.qty>1:
+		text("%d mm"%order.width,92,153,20,Color("a2451e"),mono)
+		middle("×%d 袋"%order.qty,201,153,16,ink,head)
+	else:text("%2d mm"%order.width,140,153,25,Color("a2451e"),mono)
 	for i in 4:
 		var x=41+i*58
 		var point=Vector2(x,189)
@@ -286,13 +289,15 @@ func header(g):
 		if g.ticket.needs_choice():
 			text(g.DE[g.type_id],323,62,21,PAPER,logo)
 	shop_icon(1,Vector2(1017,60),PAPER)
-	text(str(g.packs)+" 袋",1045,69,22,PAPER,head)
+	text(str(g.supply.shipped)+" 袋",1045,69,22,PAPER,head)
 	line(Vector2(1127,42),Vector2(1127,79),Color("ffffff56"),1)
 	var cash=g.euros(g.money)
 	middle(cash,1210,70,29 if cash.length()<9 else 23,HONEY,small)
 	if g.state==g.SEAL and g.stamped>=g.STAMP_AT:
 		var a=1.0-smoothstep(2.0,2.6,g.stamped)
-		middle("本单  "+g.euros(g.ticket.payout),1210,104,19,Color(PAPER,a),head)
+		var label="本单  "+g.euros(g.ticket.payout)
+		if g.ticket.qty>1:label="样袋退回" if g.ticket.rejected else "整批  "+g.euros(g.ticket.payout*g.ticket.qty)
+		middle(label,1210,104,19,Color(PAPER,a),head)
 	audio_icon(Vector2(1321,61),HONEY if tap(Rect2(1296,34,52,55),"sound") else PAPER)
 	var c=HONEY if tap(Rect2(1354,34,50,54),"menu",1) else PAPER
 	for x in [1372,1383]:pill(Rect2(x,50,5,21),c,2)
@@ -452,7 +457,7 @@ func shop(g):
 func collection(g):
 	var seen=0
 	for n in g.NEED:
-		if g.packs>=n:seen+=1
+		if g.supply.shipped>=n:seen+=1
 	for n in g.found:
 		if n>0:seen+=1
 	var counts=[seen,g.owned_tools.count(true),g.owned_boards.count(true)]
@@ -475,13 +480,13 @@ func food_collection(g):
 	text("面包",278,308,19,PAPER,head)
 	for i in 4:
 		var x=276+225*i
-		var unlocked=g.packs>=g.NEED[i]
+		var unlocked=g.supply.shipped>=g.NEED[i]
 		pill(Rect2(x,325,213,223),INK,13)
 		draw_texture_rect(trays[i],Rect2(x+8,326,197,112),false,Color.WHITE if unlocked else Color("94a3b2"))
 		middle(g.DE[i],x+106,461,21,PAPER,logo)
 		middle(g.CN[i],x+106,490,16,MUTED)
 		if unlocked:middle("手动满分  "+g.euros(g.Ticket.full_price(i,g.levels[1])),x+106,526,17,HONEY,head)
-		else:middle("再装 %d 袋"%(g.NEED[i]-g.packs),x+106,526,17,MUTED)
+		else:middle("再装 %d 袋"%(g.NEED[i]-g.supply.shipped),x+106,526,17,MUTED)
 	text("意外来料",278,592,19,PAPER,head)
 	text("装满 10 袋后随机出现",380,592,16,MUTED)
 	for i in 3:
