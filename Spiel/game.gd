@@ -1,0 +1,766 @@
+extends "res://bakery.gd"
+
+enum { CUT, BAG, LABEL, SEAL, MOVE, ENTER, ORDER }
+const PRICES=[[100,280,600],[150,300,500],[950,1600,2600],[750],[1200]]
+const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
+const TOOLS=["锯齿面包刀","木工手锯","钢架弓锯"]
+const GEAR_COST=[[],[0,150,550],[0,200,400,850]]
+const CUT_POWER=[1.0,1.39,1.9]
+var owned_tools=[true,false,false]
+var owned_boards=[true,false,false,false]
+var board_id=0
+var reward_sound=true
+const Ticket=preload("res://ticket.gd")
+const NEED=Ticket.UNLOCK
+var ticket=Ticket.new()
+var savefile="user://orders-eur.cfg"
+var drawer_open=false
+var drawer_amount=0.0
+var receipt_age=0.0
+var machine_running=false
+var picked_tag=-1
+# The ink and the corresponding sound share one timeline.
+const MARK_AT=[0.060,0.17,0.28,0.39]
+const STAMP_AT=0.56
+const TEAR_END=0.30
+const MOVE_TIME=0.78
+var stamped=0.0
+var tool=0
+var labeling=false
+var peeling=false
+var axis=0
+var axis_sample=Vector2.ZERO
+var key_target=0.0
+var next_odd=Ticket.FIRST_ODD
+var found=[0,0,0]
+var saved_state=ORDER
+var saved_progress=0.0
+var saved_z=0.0
+var saved_drawn=0.0
+var saved_mm=0
+var misdrop=0.0
+var state=ORDER
+var phase=0.0
+var money=0 # euro cents
+var packs=0
+var levels=[0,0,0,0,0]
+var motor=false
+var robot=false
+var playing=false
+var carrying=false
+var menu=0
+var cutn=0
+var drag_z=0.0
+var shavings=[]
+var progress=0.0
+var drawn=0.0
+var raised=0.0
+var lastx=0.0
+var packet
+var bagmesh
+var pieces=[]
+var group
+var thickness=12
+var selection=-1
+var old_batches=[]
+var motortime=0.0
+var grain_clock=0.0
+var stroke_dist=0.0
+var notes=[]
+var ui
+var sfx
+var cursor=Vector2.ZERO
+var testmode=false
+var saved_pieces=[]
+var shell_shadow
+
+
+func fit_window():
+	if DisplayServer.get_name()=="headless":return
+	var usable=DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+	var units=mini(144,floori(minf(usable.size.x*0.76/16.0,usable.size.y*0.82/10.0)))
+	var target=Vector2i(16*units,10*units)
+	DisplayServer.window_set_size(target)
+	DisplayServer.window_set_position(usable.position+(usable.size-target)/2)
+	if testmode:print("DESKTOP ",usable," WINDOW ",DisplayServer.window_get_size()," MODE ",DisplayServer.window_get_mode())
+
+func _ready():
+	testmode="--check" in OS.get_cmdline_user_args() or "--verify" in OS.get_cmdline_user_args()
+	fit_window()
+	create_space()
+	sfx=preload("res://sound.gd").new()
+	add_child(sfx)
+	var stage=CanvasLayer.new()
+	add_child(stage)
+	ui=preload("res://ui.gd").new()
+	ui.game=self
+	stage.add_child(ui)
+	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if testmode:savefile="user://test-%s.cfg"%OS.get_process_id()
+	else:restore()
+	load_loaf()
+	if testmode:
+		sfx.muted=true
+		var qa=load("res://verify.gd").new()
+		add_child(qa)
+		qa.start(self)
+
+func issue_ticket():
+	ticket.issue(packs,next_odd,found,rng)
+	wait_for_item()
+	save()
+
+func wait_for_item():
+	state=ORDER
+	group=null
+	shell_shadow=null
+	packet=null
+	bagmesh=null
+	pieces=[]
+	selection=-1
+	phase=0.0;receipt_age=0.0;stamped=0.0
+	progress=0.0;drawn=0.0;cutn=0;raised=0.0;drag_z=0.0
+	playing=false;carrying=false;peeling=false;key_target=0;misdrop=0
+	picked_tag=-1;machine_running=false
+	drawer_open=ticket.needs_choice();drawer_amount=0.0
+	sync_tool(0)
+
+func load_loaf():
+	if ticket.number!=packs+1 or saved_state in [SEAL,MOVE]:
+		issue_ticket()
+		return
+	if saved_state==ORDER or selection<0:
+		wait_for_item()
+		return
+	begin(selection,saved_state==ENTER,saved_mm)
+	receipt_age=1.0
+	if not saved_pieces.is_empty():
+		for it in pieces:it.obj.queue_free()
+		pieces=[]
+		var start=0
+		for width in saved_pieces:
+			var it=part(start,start+width,group)
+			it.left.show()
+			it.right.show()
+			pieces.append(it)
+			start+=width
+		cutn=pieces.size()
+		build_tail(thickness)
+	if saved_state==BAG and state==BAG:drawn=saved_drawn
+	if saved_state==LABEL and state==BAG:
+		drawn=1.0;state=LABEL;phase=0.6
+		packet[1].show()
+		group.position.x=start_x-0.64
+		group.rotation.y=0.23
+	if state==CUT:
+		progress=saved_progress
+		drag_z=saved_z
+	set_pieces(0.0,true)
+	sync_tool(0)
+
+func save():
+	if testmode and not "--verify" in OS.get_cmdline_user_args():return
+	var data=ConfigFile.new()
+	var cuts=[]
+	for i in cutn:cuts.append(pieces[i].b-pieces[i].a)
+	data.set_value("bakery","shop",[money,packs,levels,motor,robot,labeling,tool,thickness,sfx.muted,next_odd,found])
+	data.set_value("bakery","collection",[owned_tools,owned_boards,board_id,reward_sound])
+	data.set_value("bakery","ticket",[ticket.number,ticket.item,ticket.width,ticket.labels])
+	data.set_value("bakery","work",[state,selection,cuts,progress,drag_z,drawn,length_mm,machine_running])
+	if data.save(savefile)!=OK:nudge("进度保存失败，请检查可用空间")
+
+func restore():
+	var data=ConfigFile.new()
+	if FileAccess.file_exists(savefile):
+		if data.load(savefile)!=OK:return
+	elif testmode or data.load("user://orders-v1.cfg")!=OK:return
+	var shop=data.get_value("bakery","shop",[])
+	var order=data.get_value("bakery","ticket",[])
+	var work=data.get_value("bakery","work",[])
+	if shop.size()!=11 or order.size()!=4 or work.size() not in [8,9]:return
+	money=shop[0];packs=shop[1];levels=shop[2];motor=shop[3];robot=shop[4]
+	labeling=shop[5];tool=shop[6];thickness=shop[7];sfx.muted=shop[8]
+	next_odd=shop[9];found=shop[10]
+	var collection=data.get_value("bakery","collection",[])
+	if collection.size()==4:
+		owned_tools=collection[0];owned_boards=collection[1]
+		board_id=collection[2];reward_sound=collection[3]
+	else:
+		# Older saves purchased hand saws sequentially through upgrade slot zero.
+		owned_tools=[true,levels[0]>=1,levels[0]>=2]
+		levels[0]=0
+		owned_boards=[true,false,false,false]
+		board_id=0
+	select_board(board_id)
+	ticket.number=order[0];ticket.item=order[1];ticket.width=order[2];ticket.labels=order[3]
+	saved_state=work[0];selection=work[1];saved_pieces=work[2];saved_progress=work[3]
+	saved_z=work[4];saved_drawn=work[5];saved_mm=work[6];machine_running=work[7]
+	if work.size()==9:
+		# Never bring unfinished slice earnings into the euro economy.
+		var pending=0 if saved_state in [SEAL,MOVE] else work[8]
+		money=floori(maxi(0,money-pending)/2.0)
+
+func reset_game():
+	owned_tools=[true,false,false];owned_boards=[true,false,false,false]
+	board_id=0;select_board(0);ui.category=0
+	levels=[0,0,0,0,0]
+	tool=0;labeling=false;next_odd=Ticket.FIRST_ODD;found=[0,0,0]
+	peeling=false
+	money=0;packs=0;thickness=12
+	motor=false;robot=false;menu=0;carrying=false
+	for batch in old_batches:batch.queue_free()
+	old_batches.clear()
+	if group:group.queue_free()
+	if shell_shadow:shell_shadow.queue_free()
+	for chip in shavings:chip.node.queue_free()
+	shavings.clear();notes.clear()
+	ticket=Ticket.new()
+	issue_ticket()
+
+func begin(id,slide,resume_mm=0):
+	selection=id
+	stroke_dist=0.0;grain_clock=0.0
+	drawer_open=false;drawer_amount=0.0;peeling=false;picked_tag=-1
+	prepare_shape(id,resume_mm)
+	state=ENTER if slide else CUT
+	phase=0.0;progress=0.0;drawn=0.0;cutn=0;raised=0.0;drag_z=0.0
+	playing=false;carrying=false;peeling=false;axis=0;key_target=0;misdrop=0
+	group=node(self,Vector3(start_x,PIECE_H,0))
+	pieces=[]
+	build_tail(thickness)
+	packet=bag(group,id)
+	bagmesh=packet[0]
+	bagmesh.hide()
+	shell_shadow=ao(self,span+3.0,W[id]*3.28,Vector3(0.53,0.013,0),0.78)
+	if slide:
+		group.position.y+=6.8
+		group.rotation.z=0.095
+		shell_shadow.scale.z=0.22
+	set_pieces(0,true)
+	sync_tool(0)
+
+func build_tail(width):
+	var start_mm=0 if cutn==0 else pieces[cutn-1].b
+	while pieces.size()>cutn:pieces.pop_back().obj.queue_free()
+	while start_mm<length_mm:
+		var b=mini(length_mm,start_mm+width)
+		if length_mm-b<5:b=length_mm
+		var it=part(start_mm,b,group)
+		it.left.visible=start_mm==0 or pieces.size()==cutn
+		pieces.append(it)
+		start_mm=b
+	if cutn>0 and cutn==pieces.size()-1:
+		go_bag()
+
+	if type_id<4:
+		for i in pieces.size():
+			var it=pieces[i]
+			it.shell.set_instance_shader_parameter("cut_limits",Vector2(0 if i>0 and i<=cutn else -5,(it.b-it.a)*U if i<cutn else 5.0))
+
+func change_width(sign_amount):
+	if state in [ORDER,ENTER]:
+		thickness=clampi(thickness+sign_amount,8,18)
+		if state==ENTER:build_tail(thickness)
+		save()
+		return
+	if state!=CUT or progress>0.005 or raised>0.04 or auto_cut():
+		nudge("等这一刀切完，再调厚度" if not auto_cut() else "先暂停切片机，再调厚度")
+		return
+	var choice=clampi(thickness+sign_amount,8,18)
+	if choice==thickness:return
+	# Keep space for the final heel; changing the guide cannot cut or earn automatically.
+	if length_mm-pieces[cutn].a-choice<5:
+		nudge("剩下最后一刀，保留面包边")
+		return
+	thickness=choice
+	build_tail(thickness)
+	save()
+	sfx.play("clip",1.3,-13)
+
+func can_choose():
+	return ticket.needs_choice() and (state==ORDER or (state==CUT and cutn==0 and progress==0 and not auto_cut()))
+
+func choose(id):
+	if not can_choose() or id<0 or id>=ticket.bread_count():return
+	if group:group.queue_free()
+	if shell_shadow:shell_shadow.queue_free()
+	machine_running=false
+	begin(id,true)
+	save()
+
+func start_motor():
+	if state!=CUT or not motor or machine_running:return
+	machine_running=true
+	drawer_open=false
+	sync_tool(0)
+	save()
+
+func euros(cents):
+	return "€%d.%02d"%[floori(cents/100.0),cents%100]
+
+func price(i):
+	if levels[i]>=PRICES[i].size():return -1
+	return PRICES[i][levels[i]]
+func can_afford_gear():
+	for kind in [1,2]:
+		var owned=owned_tools if kind==1 else owned_boards
+		for i in owned.size():
+			if not owned[i] and money>=GEAR_COST[kind][i]:return true
+	return false
+
+func get_gear(kind,id):
+	if kind not in [1,2] or id<0 or id>=GEAR_COST[kind].size():return
+	var owned=owned_tools if kind==1 else owned_boards
+	var bought=not owned[id]
+	if bought:
+		var cost=GEAR_COST[kind][id]
+		if money<cost:
+			nudge("还差 "+euros(cost-money))
+			return
+		money-=cost
+		owned[id]=true
+	if kind==1:
+		motor=false;machine_running=false
+		tool=id
+		sync_tool(0)
+	else:
+		board_id=id
+		select_board(id)
+	if bought:sfx.play("ding",1.15,-7)
+	elif kind==2:sfx.land(0,id)
+	else:sfx.play("clip",1.1,-13)
+	notes=[]
+	save()
+
+func buy(i):
+	var cost=price(i)
+	if cost<0:return
+	if money<cost:
+		nudge("还差 "+euros(cost-money))
+		return
+	money-=cost;levels[i]+=1
+	if i==2:motor=true;machine_running=false
+	if i==3:robot=true
+	if i==4:labeling=true
+	nudge(["手动切深提高至 +%d%%"%(levels[0]*8),"包装加成提高至 +%d%%"%(Ticket.PACK_PERCENT*levels[1]),"切片机已就位","自动套袋已开启","自动贴标已开启"][i])
+	sfx.play("ding",1.15)
+	sync_tool(0)
+	save()
+
+func toggle(i):
+	if not levels[i]:return
+	if i==2:motor=not motor;machine_running=false
+	if i==3:robot=not robot
+	if i==4:labeling=not labeling
+	sync_tool(0)
+	save()
+
+func auto_cut():return levels[2]>0 and motor and machine_running
+
+func blade_x():return start_x+pieces[clampi(cutn,0,pieces.size()-1)].b*U
+
+func nudge(words):
+	notes=[words,1.9]
+
+
+func go_bag():
+	state=BAG;phase=0.0;drawn=0.0;carrying=false;playing=false;key_target=0.0
+	bagmesh.hide()
+	bagmesh.scale.x=0.16
+
+func step_cut(quiet=false):
+	var x=blade_x()
+	lastx=x
+	progress=0.0
+	raised=1.0
+	var old=pieces[cutn]
+	old.right.show()
+	old.fall=old.obj.rotation.z
+	old.speed=0.84
+	cutn+=1
+	pieces[cutn].left.show()
+	if type_id<4:
+		old.shell.set_instance_shader_parameter("cut_limits",Vector2(0 if old.a>0 else -5,(old.b-old.a)*U))
+		pieces[cutn].shell.set_instance_shader_parameter("cut_limits",Vector2(0,5))
+	if not quiet:
+		if reward_sound:sfx.reward(cutn,auto_cut())
+		spawn_crumbs(12,x,0.28)
+	key_target=0.0
+	if cutn==pieces.size()-1:
+		go_bag()
+	if not quiet:save()
+
+func saw(travel):
+	if state!=CUT or raised>0.0 or motor:return
+	drawer_open=false
+	# Only blade displacement cuts. The travel stop remains in place across mouse releases.
+	var prev=drag_z
+	drag_z=clampf(drag_z+travel/112.0,-0.5,0.5)
+	var dist=absf(drag_z-prev)
+	if dist<0.00001:return
+	var hard=progress<0.16 or progress>0.88
+	var depth=cut_height(pieces[cutn].b)/H[type_id]
+	var resistance=[4.25,4.0,4.6,5.1,3.8,5.8,4.0][type_id]*(0.84+0.16*depth)
+	# Integrate through crust boundaries even when the OS coalesces mouse motion.
+	var work=dist*CUT_POWER[tool]*(1.0+0.08*levels[0])/resistance
+	for layer in [[0.16,1.62],[0.88,0.90],[1.0,1.36]]:
+		if progress>=layer[0]:continue
+		var need=(layer[0]-progress)*layer[1]
+		if work<need:
+			progress+=work/layer[1]
+			break
+		progress=layer[0]
+		work-=need
+	if grain_clock < -0.07:stroke_dist=0.0
+	stroke_dist+=dist
+	if grain_clock<=0 and stroke_dist>0.012:
+		sfx.stroke(tool,type_id,hard,travel>0,stroke_dist,drag_z,progress)
+		stroke_dist=0.0
+		spawn_crumbs(3 if hard else 1,blade_x(),cut_height(pieces[cutn].b)*(1.0-progress))
+		grain_clock=0.060
+	if progress>=1:step_cut()
+
+func pull(distance):
+	if state!=BAG:return
+	drawn=clampf(drawn+distance/(480.0*length_mm/DEFAULT_MM),0,1)
+	if grain_clock<=0:
+		sfx.play("film",1.0,-5)
+		grain_clock=0.082
+	if drawn>=0.997:
+		drawn=1.0;state=LABEL;phase=0;carrying=false;playing=false
+		packet[1].show()
+		sfx.play("clip",0.9,-1)
+		save()
+
+func tag_center():
+	var angle=0.665 if type_id==0 else 0.585
+	return camera.unproject_position(bagmesh.to_global(tag_point(type_id,0.50,angle)))
+
+func tag_delta(at):
+	return (at-tag_center())/Vector2(131*length_mm/DEFAULT_MM,83 if type_id<4 else 62)
+
+func pick_tag(id):
+	if state!=LABEL or not id in ticket.labels or phase<0.42:return
+	picked_tag=id
+	peeling=true
+	misdrop=0
+	sfx.play("film",1.33,-7)
+	if labeling:drop_tag(tag_center(),true)
+
+func drop_tag(at,automatic=false):
+	if state!=LABEL or not peeling or not picked_tag in ticket.labels:return
+	peeling=false
+	var d=tag_delta(at)
+	if d.length()>1.0:
+		misdrop=1.1
+		picked_tag=-1
+		sfx.play("film",1.15,-16)
+		return
+	var centered=d.length()<0.31
+	make_sticker(bagmesh,type_id,d*Vector2(0.14,0.24),picked_tag)
+	# Judge the measured cut intervals, excluding the uncut end piece.
+	var widths=[]
+	for i in cutn:widths.append(pieces[i].b-pieces[i].a)
+	var amount=ticket.grade(type_id,widths,picked_tag,centered,automatic,levels[1])
+	money+=amount
+	packs+=1
+	if type_id>=4:
+		found[type_id-4]+=1
+		next_odd=packs+rng.randi_range(2,4)
+	state=SEAL;phase=0;stamped=0.0;misdrop=0
+	machine_running=false
+	if packs in NEED:nudge("新品解锁  ·  "+DE[NEED.find(packs)])
+	elif type_id>=4 and found.count(0)==0 and found[type_id-4]==1:nudge("三种奇怪的切片都集齐了！")
+	save()
+
+func spawn_crumbs(count,x,y):
+	for i in count:
+		var size=rng.randf_range(0.009,0.035)
+		var side=1 if rng.randf()<0.68 else -1
+		var pos=Vector3(x-0.02,maxf(0.12,y),side*W[type_id]*rng.randf_range(0.7,1.05))
+		var m=box(self,Vector3(size*1.6,size,size*0.88),pos,matter[rng.randi_range(0,4) if type_id<4 else type_id+1])
+		m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.rotation=Vector3(rng.randf(),rng.randf(),rng.randf())*3
+		var v=Vector3(rng.randf_range(-1.6,0.6),rng.randf_range(0.22,1.8),side*rng.randf_range(0.45,2.28))
+		shavings.append({"node":m,"v":v,"t":0.0,"r":size,"sleep":false})
+	while shavings.size()>170:shavings.pop_front().node.queue_free()
+
+func dust(dt):
+	for a in shavings:
+		if a.sleep:continue
+		a.t+=dt
+		a.v.y-=12.5*dt
+		var o=a.node
+		o.position+=a.v*dt
+		o.rotation.x+=dt*8
+		o.rotation.z+=dt*6
+		if o.position.y<a.r:
+			o.position.y=a.r
+			a.v*=Vector3(0.58,-0.31,0.58)
+			if a.v.y<0.29:a.sleep=true
+		if abs(o.position.z)>2.7:o.position.z=sign(o.position.z)*2.7;a.v.z*=-0.42
+
+func gather():
+	if state==BAG:return smoothstep(0.0,0.37,drawn)
+	return 1.0 if state in [LABEL,SEAL,MOVE] else 0.0
+
+func set_pieces(dt,snap=false):
+	var t=gather()
+	var next=pieces[-1].a*U
+	var next_angle=0.0
+	var lowest=0.0
+	var slide_gap=0.028*t
+	for i in range(pieces.size()-1,-1,-1):
+		var it=pieces[i]
+		var pos=it.a*U
+		var node3=it.obj
+		if i==cutn and state==CUT:
+			var depth=smoothstep(0.08,1.0,progress)
+			node3.rotation.z=depth*0.044
+			it.right.visible=depth>0.005
+		if i<cutn:
+			# A slice pivots about the lower crust. Its neighbour determines where it can lean.
+			var limit=1.525 if i==0 else 1.035*exp(-0.32*(i-1))+0.053
+			if snap:it.fall=limit
+			if it.fall<limit:
+				it.speed+=dt*(4.4+16*sin(it.fall))
+				it.fall=minf(limit,it.fall+dt*it.speed)
+			var angle=it.fall*(1-t)
+			var dx=(it.b-it.a)*U
+			var contact=cos(angle)+sin(angle)*tan(minf(1.08,next_angle))
+			var needed=maxf(1.0,contact)
+			pos=next-dx*needed-0.026*minf(1,angle*5)-slide_gap
+			node3.rotation.z=angle
+			node3.rotation.y=0.031*sin(4*i)*sin(angle)
+			node3.position.z=sin(i*2.2+1.6)*(0.065*sin(angle)+0.018*t)
+			next_angle=angle
+			lowest=minf(lowest,pos-sin(angle)*cut_height(it.b))
+		else:
+			if i==cutn+1 and state==CUT:it.left.visible=progress>0.08
+			next_angle=0.0
+		node3.position.x=pos
+		next=pos
+	if state!=MOVE and shell_shadow!=null:
+		shell_shadow.position.x=group.position.x+(span+lowest)*0.5
+		shell_shadow.scale.x=(span-lowest+0.8)/(span+0.8)
+	if state in [BAG,LABEL,SEAL]:
+		var opening=inverse_lerp(0.32,1.0,maxf(0.32,drawn))
+		var shrink=0.156+opening*0.844
+		var extra=slide_gap*cutn
+		var lift=smoothstep(0.08,0.38,drawn)
+		bagmesh.scale.x=shrink+extra/span*opening
+		bagmesh.position.x=lowest-0.94*(1.0-lift)-0.02
+		bagmesh.scale.z=0.96+0.04*lift+0.055*sin(opening*PI)
+		bagmesh.scale.y=0.21+0.79*lift+0.04*sin(opening*PI)
+		if state==BAG and phase<0.7:
+			bagmesh.position.x=minf(bagmesh.position.x,-3.96)
+			bagmesh.visible=phase>0.36 or drawn>0.02
+			if drawn>0.015:bagmesh.position.x=lowest-0.94*(1.0-lift)-0.02
+		else:bagmesh.show()
+
+func sync_tool(dt):
+	for i in tools.size():tools[i].visible=i==tool and not motor and state==CUT
+	knife=tools[tool]
+	machine_base.visible=motor and state==CUT
+	if state!=CUT:return
+	var x=blade_x()
+	var h=cut_height(pieces[cutn].b)+0.095
+	var f=progress
+	var y=lerpf(h,0.032,f)
+	if raised>0.0:
+		var a=1-raised
+		x=lerpf(lastx,x,smoothstep(0.5,1.0,a))
+		y=lerpf(0.036,h,smoothstep(0,0.72,a))+0.12*sin(PI*a)
+	if motor:
+		press.position.x=x
+		if machine_running:wheel.rotation.x-=dt*13
+		var slider=lerpf(-2.87,2.87,f)*(1.0 if cutn%2==0 else -1.0)
+		wheel.position=Vector3(0,1.708,slider)
+		guard.position=wheel.position
+		slide_arm.position.z=(slider-2.08)*0.5
+		slide_arm.scale.z=absf(slider+2.08)+0.22
+	else:
+		knife.position=Vector3(x,y,drag_z)
+		knife.rotation.x=-0.018*sin(f*PI)
+		knife.rotation.z=-0.023*sin(f*TAU)
+
+func _process(delta):
+	if not testmode:advance(minf(delta,0.05))
+
+func advance(dt):
+	ui.queue_redraw()
+	misdrop=maxf(0,misdrop-dt)
+	if not notes.is_empty():
+		notes[1]-=dt
+		if notes[1]<0:notes=[]
+	if menu:return
+	# Start the printer on the first frame of the receipt slide.
+	if receipt_age==0.0 and dt>0.0:sfx.play("receipt",1.0,-7.0,true)
+	receipt_age+=dt
+	var previous=phase
+	phase+=dt
+	if state in [SEAL,MOVE]:stamped+=dt
+	var opening=drawer_open and can_choose() and receipt_age>0.44
+	drawer_amount=move_toward(drawer_amount,1.0 if opening else 0.0,dt*5.4)
+	grain_clock-=dt
+	motortime-=dt
+
+	dust(dt)
+	for i in old_batches.size():
+		if state==MOVE:break
+		var b=old_batches[i]
+		var end=Vector3(-1.72+i*5.79,0.21,-6.14)
+		b.position=b.position.lerp(end,1-exp(-4.1*dt))
+	if state==ORDER:
+		if not ticket.needs_choice() and phase>=1.0:
+			begin(ticket.item,true)
+			save()
+		return
+	if state==CUT:
+		if raised>0:
+			raised=maxf(0.0,raised-dt/(0.14 if not auto_cut() else 0.18))
+			drag_z*=exp(-dt*12.0)
+		elif auto_cut():
+			progress+=dt/[1.0,0.74,0.42,0.23][levels[2]]
+			if motortime<0:
+				motortime=0.28
+				sfx.play("motor",0.9+levels[2]*0.1,-13)
+			if grain_clock<0:
+				grain_clock=0.085
+				spawn_crumbs(2,blade_x(),0.12)
+			if progress>=1:step_cut()
+		elif key_target!=0:
+			var dest=key_target
+			saw(clampf(dest-drag_z,-dt*6.4,dt*6.4)*112)
+			if abs(drag_z-dest)<0.0001:key_target=0
+	elif state==BAG:
+		if phase>0.42 and (robot or playing):pull(510.0*dt)
+	elif state==LABEL:
+		group.position.x=lerpf(start_x,start_x-0.64,smoothstep(0,0.48,phase))
+		group.rotation.y=0.23*smoothstep(0,0.50,phase)
+	elif state==SEAL:
+		for i in MARK_AT.size():
+			if previous<MARK_AT[i] and phase>=MARK_AT[i]:
+				sfx.tally(i,ticket.marks[i])
+		if previous<STAMP_AT and phase>=STAMP_AT:
+			sfx.play("perfect" if ticket.marks.count(true)==4 else "stamp",1.0,-5.5,true)
+		if phase>2.65:
+			state=MOVE
+			phase=0
+			sfx.play("tear",1.0,-6.0,true)
+	elif state==MOVE:
+		var t=smoothstep(0.0,MOVE_TIME,phase)
+		group.position=Vector3(start_x-0.64,PIECE_H,0).lerp(Vector3(-1.72,0.21,-6.14),t)
+		group.position.y+=1.13*sin(PI*t)
+		group.rotation.y=0.23*(1-t)
+		for j in old_batches.size():old_batches[j].position.x=-1.72+5.79*(j+t)
+		shell_shadow.scale.z=1.0-t
+		if phase>=MOVE_TIME:
+			old_batches.push_front(group)
+			while old_batches.size()>3:old_batches.pop_back().queue_free()
+			shell_shadow.queue_free()
+			group=null
+			for c in shavings:c.node.queue_free()
+			shavings.clear()
+			issue_ticket()
+			return
+	elif state==ENTER:
+		if previous<0.15 and phase>=0.15:sfx.fall(type_id)
+		if previous<0.48 and phase>=0.48:sfx.land(type_id,board_id)
+		var h=0.0
+		var tilt=0.0
+		if phase<0.48:
+			var f=phase/0.48
+			h=6.8*(1.0-f*f)
+			tilt=0.095*(1.0-f*f)
+		elif phase<0.71:
+			var f=(phase-0.48)/0.23
+			h=1.32*f*(1.0-f)
+			tilt=-0.045*sin(f*PI)
+		elif phase<0.82:
+			var f=(phase-0.71)/0.11
+			h=0.23*f*(1.0-f)
+			tilt=0.014*sin(f*PI)
+		else:
+			state=CUT;phase=0
+		group.position.y=PIECE_H+h
+		group.rotation.z=tilt
+		shell_shadow.scale.z=1.0/(1.0+h*0.52)
+	set_pieces(dt)
+	sync_tool(dt)
+
+func open_menu(id):
+	carrying=false
+	playing=false
+	peeling=false
+	key_target=0
+	menu=id
+	notes=[]
+	ui.hitboxes.clear()
+	ui.queue_redraw()
+
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		carrying=false
+		playing=false
+		peeling=false
+		if is_instance_valid(sfx) and ticket.number>0 and not testmode:save()
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(sfx) and ticket.number>0 and not testmode:save()
+
+func flip_size():
+	var mode=DisplayServer.window_get_mode()
+	if mode==DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+func _input(e):
+	if e is InputEventKey and not e.echo:
+		if e.keycode==KEY_SPACE:
+			playing=e.pressed and not menu and state==BAG
+			if e.pressed and not menu and state==CUT and motor:start_motor()
+			if e.pressed and not menu and state==CUT and not motor and raised==0:
+				drawer_open=false
+				key_target=-0.5 if drag_z>0 else 0.5
+			return
+		if not e.pressed:return
+		if e.keycode==KEY_ESCAPE or e.keycode==KEY_P:open_menu(0 if menu else 1)
+		elif e.keycode==KEY_F:flip_size()
+		elif e.keycode==KEY_TAB:open_menu(0 if menu else 2)
+		elif not menu:
+			match e.keycode:
+				KEY_LEFT,KEY_MINUS:change_width(-1)
+				KEY_RIGHT,KEY_EQUAL:change_width(1)
+				KEY_B:
+					if can_choose():drawer_open=not drawer_open
+				KEY_M:sfx.muted=not sfx.muted;save()
+			return
+	if e is InputEventMouse:cursor=e.position
+	if e is InputEventMouseButton:
+		if not menu and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+			if state in [CUT,ENTER,ORDER]:change_width(1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
+			return
+		if e.button_index!=MOUSE_BUTTON_LEFT:return
+		if e.pressed:
+			if ui.hit(cursor) or menu:return
+			if (state==CUT and not motor) or state==BAG:
+				drawer_open=false
+				carrying=true
+				key_target=0
+				axis=0
+				axis_sample=Vector2.ZERO
+
+		else:
+			if peeling and state==LABEL and not menu:drop_tag(cursor)
+			if carrying and state in [CUT,BAG]:save()
+			carrying=false
+			peeling=false
+	if e is InputEventMouseMotion and carrying and not menu:
+		if state==CUT:
+			var path=e.relative
+			if axis==0:
+				axis_sample+=path
+				if axis_sample.length()<5.0:return
+				path=axis_sample
+				axis=1 if abs(path.x)>abs(path.y) else 2
+			saw(path.x if axis==1 else path.y)
+		elif state==BAG:pull(e.relative.x)

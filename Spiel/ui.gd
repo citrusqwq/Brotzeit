@@ -1,0 +1,566 @@
+extends Control
+var game
+var head
+var logo
+var small
+var hitboxes=[]
+const PAPER=Color("fff6df")
+const GREEN=Color("1b2939")
+const INK=Color("111e2c")
+const HONEY=Color("ffb446")
+const MUTED=Color("a8bac3")
+const LIGHT=Color("efe6d4")
+const ORANGE=Color("ff9c40")
+const SHADOW=Color("070d1677")
+const LOW=Color("344454")
+const PANEL=Color("192836")
+var category=0
+var trays=[]
+var blades=[]
+var boards=[]
+var mono
+var topfade
+var botfade
+func fade(height,flip):
+	var gradient=GradientTexture2D.new()
+	gradient.gradient=Gradient.new()
+	gradient.gradient.offsets=PackedFloat32Array([0.0,0.34,1.0])
+	gradient.gradient.colors=PackedColorArray([Color("081321fa"),Color("081321cd"),Color("08132100")])
+	gradient.width=2;gradient.height=height
+	gradient.fill_from=Vector2(0,1 if flip else 0)
+	gradient.fill_to=Vector2(0,0 if flip else 1)
+	return gradient
+func _ready():
+	topfade=fade(200,false)
+	botfade=fade(234,true)
+	head=game.makefont(["Hiragino Sans GB","STHeiti","Arial"],true)
+	small=game.makefont(["Helvetica Neue","Arial"],true)
+	logo=game.serif
+	mono=game.makefont(["Menlo","Courier New"],true)
+	for i in game.CN.size():trays.append(ImageTexture.create_from_image(game.image_part("tray%d"%i)))
+	for i in game.TOOLS.size():blades.append(ImageTexture.create_from_image(game.image_part("tool%d"%i)))
+	for i in game.BOARDS.size():boards.append(ImageTexture.create_from_image(game.image_part("board%d"%i)))
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+
+func text(s,x,y,sz=18,c=INK,f=null):
+	if f==null:f=game.font
+	draw_string(f,Vector2(x,y),str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,sz,c)
+func middle(s,x,y,sz=18,c=INK,f=null):
+	if f==null:f=game.font
+	text(s,x-f.get_string_size(str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x/2,y,sz,c,f)
+func pill(r,c=GREEN,radius=16,sh=false):
+	var b=StyleBoxFlat.new()
+	b.set_corner_radius_all(radius)
+	b.bg_color=c
+	b.corner_detail=10
+	if sh:
+		b.shadow_size=7
+		b.shadow_offset=Vector2(1,4)
+		b.shadow_color=SHADOW
+	draw_style_box(b,r)
+func tap(r,key,arg=0):
+	hitboxes.append([r,key,arg])
+	return r.has_point(game.cursor)
+func line(a,b,c,thick=2):
+	draw_line(a,b,c,thick,true)
+func ring(p,r,c,w=2):
+	draw_arc(p,r,0,TAU,36,c,w,true)
+
+func ear(at,k,color):
+	draw_set_transform(at,-0.41,Vector2(k,k))
+	line(Vector2(0,-14),Vector2(0,16),color,2.1)
+	for i in 3:
+		for side in [-1,1]:
+			var q=Vector2(0,8-i*7)
+			draw_colored_polygon(PackedVector2Array([q,q+Vector2(-6*side,-3),q+Vector2(-9*side,-10),q+Vector2(-3*side,-7)]),color)
+	draw_colored_polygon(PackedVector2Array([Vector2(0,-10),Vector2(-3,-16),Vector2(0,-22),Vector2(3,-16)]),color)
+	draw_set_transform(Vector2.ZERO,0)
+
+func shop_icon(id,p,c):
+	draw_set_transform(p,0)
+	match id:
+		0:
+			draw_set_transform(p,0.64)
+			draw_colored_polygon(PackedVector2Array([Vector2(-7,-21),Vector2(4,-16),Vector2(4,5),Vector2(-7,5)]),c)
+			for i in 5:line(Vector2(4,-13+4*i),Vector2(6,-14+4*i),c)
+			pill(Rect2(-5,7,8,15),c,3)
+		1:
+			draw_polyline(PackedVector2Array([Vector2(-12,18),Vector2(-16,-1),Vector2(-7,-10),Vector2(8,-10),Vector2(16,-1),Vector2(12,18),Vector2(-12,18)]),c,2.4,true)
+			line(Vector2(-6,-11),Vector2(-12,-19),c)
+			line(Vector2(6,-11),Vector2(12,-19),c)
+			line(Vector2(-8,-14),Vector2(8,-14),c,3)
+			ear(p+Vector2(0,5),0.50,c)
+		2:
+			ring(Vector2(-2,0),14,c,2.4)
+			draw_circle(Vector2(-2,0),4,c)
+			for i in 8:
+				var p1=Vector2.from_angle(PI*i/4)
+				line(p1*14+Vector2(-2,0),p1*17+Vector2(-2,0),c,2.5)
+			line(Vector2(-18,20),Vector2(18,20),c,2)
+		3:
+			draw_rect(Rect2(-12,-18,24,20),c,false,2.4,true)
+			line(Vector2(-6,-11),Vector2(6,-11),c)
+			pill(Rect2(-21,7,42,12),c,6)
+			for i in 3:draw_circle(Vector2(-13+13*i,13),3,GREEN)
+	draw_set_transform(Vector2.ZERO,0)
+func audio_icon(p,c):
+	var points=PackedVector2Array()
+	for k in [Vector2(-12,-4),Vector2(-7,-4),Vector2(1,-11),Vector2(1,11),Vector2(-7,4),Vector2(-12,4)]:points.append(p+k)
+	draw_colored_polygon(points,c)
+	if game.sfx.muted:
+		line(p+Vector2(5,-4),p+Vector2(13,4),c)
+		line(p+Vector2(5,4),p+Vector2(13,-4),c)
+	else:
+		for i in [8,13]:draw_arc(p,i,-0.75,0.75,16,c,2,true)
+
+func button(r,label,key,arg=0,style=0,sz=18):
+	var hot=tap(r,key,arg)
+	var bg=[LOW,ORANGE,Color("713734"),Color("28625c"),Color("233442")][style]
+	pill(r,bg.lightened(0.13) if hot else bg,9)
+	middle(label,r.get_center().x,r.get_center().y+sz*0.35,sz,INK if style==1 else PAPER,head)
+
+func tag_rect(i):
+	var n=game.ticket.labels.size()
+	return Rect2(1192,438-(n-1)*85-72+i*170,200,144)
+
+func tag_at(at):
+	for i in game.ticket.labels.size():
+		if tag_rect(i).has_point(at):return game.ticket.labels[i]
+	return -1
+
+func receipt(g):
+	# A narrow torn strip stays at the outlet while the printed sheet falls.
+	if g.state==g.MOVE:
+		for i in 46:
+			var x=33+5.52*i
+			var h=40.0+(i*7%5)*0.68
+			draw_colored_polygon(PackedVector2Array([Vector2(x,32),Vector2(x+2.76,h),Vector2(x+5.52,32)]),Color("e5d3b1"))
+	receipt_sheet(g)
+	draw_set_transform(Vector2.ZERO,0)
+	# Opaque housing masks the feed path above the slot during printing.
+	draw_rect(Rect2(23,-2,273,21),Color("1c2a39"))
+	line(Vector2(27,6),Vector2(291,6),Color("0c151d"),2.0)
+	pill(Rect2(19,12,281,26),Color("314152"),6,true)
+	pill(Rect2(27,22,265,11),Color("0c151d"),4)
+	line(Vector2(32,34),Vector2(289,34),Color("bd894a"),2)
+	for x in [32,287]:draw_circle(Vector2(x,18),2.5,Color("daac6b"))
+
+func torn_edge(paper,rip):
+	# The torn edge sits just under the metal lip until each fiber releases.
+	var edge=PackedVector2Array()
+	for i in 93:
+		var u=i/92.0
+		var fiber=1.6*sin(i*8.15)+0.87*sin(i*51.7)+0.67*cos(i*4.6)
+		edge.append(Vector2(1+254*u,9.3+6.6*u+fiber))
+	var shape=edge.duplicate()
+	shape.append(Vector2(255,20))
+	shape.append(Vector2(1,20))
+	draw_colored_polygon(shape,paper)
+	draw_polyline(edge,Color("fffff1"),1.4,true)
+	# A crease tracks the point where the paper is still caught.
+	if rip>0 and rip<1:
+		var x=1+254*rip
+		var y=9.3+6.6*rip
+		draw_colored_polygon(PackedVector2Array([Vector2(x,y),Vector2(maxf(2,x-36),y),Vector2(maxf(2,x-19),y+12)]),Color("9d6d3839"))
+		line(Vector2(x,y),Vector2(maxf(2,x-19),y+12),Color("fffefa"),1.3)
+
+func receipt_sheet(g):
+	var order=g.ticket
+	var ink=Color("432f22")
+	var faint=Color("947e67")
+	var ok=Color("167158")
+	var fail=Color("b53627")
+	var paper=Color("fff3d8")
+	var slide=smoothstep(0,0.44,g.receipt_age)
+	var base=Transform2D(-0.026,Vector2(32,24.0-344*(1-slide)))
+	var pose=base
+	var rip=0.0
+	if g.state==g.MOVE:
+		rip=smoothstep(0.025,g.TEAR_END,g.phase)
+		var flight=clampf((g.phase-g.TEAR_END)/0.41,0.0,1.0)
+		if flight>=1.0:return
+		# Pivot at the advancing tear, then release the whole receipt into a fall.
+		var hinge=Vector2(254*rip,9+6.6*rip)
+		var angle=-0.026-0.18*rip*rip-0.16*sin(PI*flight)+0.32*flight
+		var tug=3.0*smoothstep(0.0,0.047,g.phase)
+		var travel=Vector2(66*flight,tug+130*flight+870*flight*flight)
+		pose=Transform2D(angle,base*hinge-hinge.rotated(angle)+travel)
+	draw_set_transform_matrix(pose)
+	if g.state==g.MOVE:
+		pill(Rect2(1,19,254,296),paper,1,true)
+		torn_edge(paper,rip)
+	else:
+		pill(Rect2(1,0,254,315),paper,1,true)
+	for j in 23:
+		var x=1+j*11.04
+		draw_colored_polygon(PackedVector2Array([Vector2(x,314),Vector2(x+5.52,320),Vector2(x+11.04,314)]),paper)
+	for i in 15:
+		line(Vector2(3,18+i*19),Vector2(253,18+i*19),Color("af6f3010"),0.7)
+	text("Brotzeit",17,47,27,ink,logo)
+	text("#%04d"%order.number,172,46,19,ink,mono)
+	for dy in [61,167,229]:
+		draw_dashed_line(Vector2(16,dy),Vector2(239,dy),Color("997654b0"),1.4,5.0)
+	text(g.DE[order.item],16,94,23 if order.item==2 else 26,ink,logo)
+	text(g.CN[order.item],17,121,17,ink,head)
+	text("切片厚度",17,152,16,faint,head)
+	text("%2d mm"%order.width,140,153,25,Color("a2451e"),mono)
+	for i in 4:
+		var x=41+i*58
+		var point=Vector2(x,189)
+		var check=order.marks.size()==4 and g.stamped>=g.MARK_AT[i]
+		var c=ok if check and order.marks[i] else (fail if check else faint)
+		var grow=2.8*(1.0-smoothstep(0.0,0.12,g.stamped-g.MARK_AT[i])) if check else 0.0
+		ring(point,10.5+grow,c,2.0 if check else 1.15)
+		if check:
+			if order.marks[i]:
+				line(point+Vector2(-6,0),point+Vector2(-1,5),c,3)
+				line(point+Vector2(-1,5),point+Vector2(8,-6),c,3)
+			else:
+				for side in [-1,1]:line(point+Vector2(-5,5*side),point+Vector2(5,-5*side),c,2.8)
+		middle(["品种","厚度","标签","落点"][i],x,218,15,c,head)
+	if order.marks.size()==4 and g.stamped>=g.STAMP_AT:
+		var grade=order.marks.count(true)
+		var c=ok if grade==4 else fail
+		var scale_factor=1.0+0.29*(1.0-smoothstep(g.STAMP_AT,g.STAMP_AT+0.15,g.stamped))
+		text("%d / 4"%grade,19,262,18,c,mono)
+		text(g.euros(order.payout),17,290,21,ink,mono)
+		draw_set_transform_matrix(pose*Transform2D(-0.11,Vector2.ONE*scale_factor,0.0,Vector2(165,268)))
+		draw_rect(Rect2(-73,-24,146,48),c,false,3,true)
+		draw_rect(Rect2(-68,-19,136,38),c,false,1,true)
+		middle(order.caption,0,8,22,c,head)
+	else:
+		var x=21
+		for i in 69:
+			var width=1+((order.number*5+i*7+i*i*3)%11)%4
+			if x+width>235:break
+			draw_rect(Rect2(x,247,width,29),ink)
+			x+=width+(2 if i%4==0 else 1)
+		middle("B O N   %05d   ·   0%d"%[order.number,order.item+1],127,298,13,ink,mono)
+
+func tray_rect(i,count,open_amount=1.0):
+	var size=193
+	return Rect2(720-count*size*0.5+i*size+4,907-165*open_amount,size-8,143)
+
+func bread_drawer(g):
+	if not g.can_choose():return
+	var n=g.ticket.bread_count()
+	var f=smoothstep(0.0,1.0,g.drawer_amount)
+	var y=907-165*f
+	var grip=Rect2(629,y-67,182,51)
+	var hot=tap(grip,"drawer")
+	if f>0.0:
+		pill(Rect2(711-n*96.5,y-12,18+n*193,182),Color("101d2bf8"),16,true)
+		for i in n:
+			var r=tray_rect(i,n,f)
+			var hover=f>0.82 and tap(r,"bread",i)
+			pill(r,Color("4b4033") if hover else Color("27394a"),10)
+			if hover:
+				pill(Rect2(r.position.x+20,y+140,r.size.x-40,3),ORANGE,2)
+			var p=r.get_center()
+			draw_texture_rect(trays[i],Rect2(p.x-81,y-3-(5 if hover else 0),162,92),false)
+			middle(g.DE[i],p.x,y+107,18 if i!=2 else 16,HONEY if hover else PAPER,logo)
+			middle(g.CN[i],p.x,y+130,15,LIGHT)
+	pill(grip,HONEY if hot else (ORANGE if g.state==g.ORDER else PANEL),11,true)
+	var col=INK if hot or g.state==g.ORDER else PAPER
+	middle("选面包" if g.state==g.ORDER else "换面包",704,grip.position.y+33,20,col,head)
+	var center=Vector2(774,grip.get_center().y)
+	var dir=1 if g.drawer_open else -1
+	line(center+Vector2(-7,-3*dir),center+Vector2(0,4*dir),col,2.5)
+	line(center+Vector2(7,-3*dir),center+Vector2(0,4*dir),col,2.5)
+
+
+func cross(at,c):
+	for i in [1,-1]:line(at+Vector2(-7,i*7),at+Vector2(7,-i*7),c,2.4)
+
+func header(g):
+	draw_texture_rect(topfade,Rect2(0,0,1440,208),false)
+	receipt(g)
+	if g.group:
+		var n=g.pieces.size()
+		var done=g.cutn if g.state in [g.CUT,g.ENTER] else n
+		middle("%02d   /   %02d   片"%[done,n],720,53,21,PAPER,head)
+		for i in n:
+			var step=240.0/n
+			pill(Rect2(600+i*step,72,step-4,7),HONEY if i<done else Color("ffffff4a"),3)
+			if i==done and g.progress>0.02:pill(Rect2(600+i*step,72,(step-4)*g.progress,7),PAPER,2)
+		if g.ticket.needs_choice():
+			text(g.DE[g.type_id],323,62,21,PAPER,logo)
+	shop_icon(1,Vector2(1017,60),PAPER)
+	text(str(g.packs)+" 袋",1045,69,22,PAPER,head)
+	line(Vector2(1127,42),Vector2(1127,79),Color("ffffff56"),1)
+	var cash=g.euros(g.money)
+	middle(cash,1210,70,29 if cash.length()<9 else 23,HONEY,small)
+	if g.state==g.SEAL and g.stamped>=g.STAMP_AT:
+		var a=1.0-smoothstep(2.0,2.6,g.stamped)
+		middle("本单  "+g.euros(g.ticket.payout),1210,104,19,Color(PAPER,a),head)
+	audio_icon(Vector2(1321,61),HONEY if tap(Rect2(1296,34,52,55),"sound") else PAPER)
+	var c=HONEY if tap(Rect2(1354,34,50,54),"menu",1) else PAPER
+	for x in [1372,1383]:pill(Rect2(x,50,5,21),c,2)
+
+func motion_track(g):
+	# A single, quiet stroke gauge. The slice count is shown in the header.
+	var cutting=g.state==g.CUT and not g.auto_cut() and (g.carrying or g.progress>0)
+	var bagging=g.state==g.BAG and not g.robot
+	if not cutting and not bagging:return
+	var value=g.progress if cutting else g.drawn
+	var x=588.0
+	var w=264.0
+	pill(Rect2(x,819,w,5),Color("ffffff4c"),3)
+	if value>0.01:pill(Rect2(x,819,w*value,5),ORANGE,3)
+	if cutting:
+		var pos=x+10+(g.drag_z+0.5)*(w-20)
+		pill(Rect2(pos-10,816,20,11),PAPER,5)
+	else:
+		for i in 2:
+			var end=Vector2(x+w+13+9*i,821)
+			line(end-Vector2(5,6),end,HONEY)
+			line(end-Vector2(5,-6),end,HONEY)
+
+func footer(g):
+	draw_texture_rect(botfade,Rect2(0,696,1440,204),false)
+	var toolname="自动切片机  Lv.%d"%g.levels[2] if g.motor else g.TOOLS[g.tool]
+	text(toolname,48,787,22,PAPER,head)
+	if g.state in [g.ORDER,g.ENTER,g.CUT] and not g.auto_cut():
+		if g.state==g.CUT and g.motor:
+			button(Rect2(231,750,78,44),"启动","start",0,1,18)
+		button(Rect2(46,806,52,48),"−","width",-1,0,25)
+		middle("%d mm"%g.thickness,161,838,24,PAPER,small)
+		button(Rect2(222,806,52,48),"+","width",1,0,25)
+	else:text("%d mm"%g.thickness,48,834,22,HONEY,small)
+	motion_track(g)
+	bread_drawer(g)
+	var affordable=g.can_afford_gear()
+	for i in g.levels.size():
+		if g.price(i)>0 and g.price(i)<=g.money:affordable=true
+	var hot=tap(Rect2(1178,784,216,70),"menu",2)
+	pill(Rect2(1178,784,216,70),HONEY if hot else ORANGE,12,true)
+	shop_icon(2,Vector2(1221,819),INK)
+	text("工坊",1253,828,24,INK,head)
+	pill(Rect2(1320,804,56,30),Color("30271830"),6)
+	middle("TAB",1348,825,15,INK,small)
+	if affordable:
+		draw_circle(Vector2(1388,791),9,INK)
+		draw_circle(Vector2(1388,791),5,HONEY)
+
+func peel(g):
+	var center=g.tag_center()
+	var dist=g.tag_delta(g.cursor).length()
+	var color=HONEY if g.peeling and dist<=1 else Color("fff7deee")
+	if g.misdrop>0:color=Color("ff865c").lerp(color,1.0-g.misdrop/1.1)
+	draw_circle(center,40,Color("131e3385"))
+	for i in 12:
+		draw_arc(center,36,i*TAU/12.0,(i+0.69)*TAU/12.0,6,color,3,true)
+	ring(center,10,color,2)
+	draw_circle(center,3.8,color)
+	var n=g.ticket.labels.size()
+	var slide=1.0-smoothstep(0.03,0.42,g.phase)
+	for i in n:
+		var kind=g.ticket.labels[i]
+		var r=tag_rect(i)
+		r.position.x+=slide*300
+		var hot=not g.peeling and r.has_point(g.cursor)
+		if hot:r.position.x-=7
+		pill(r.grow(5),HONEY if hot else Color("101e2df5"),12,true)
+		if not g.peeling or g.picked_tag!=kind:
+			draw_texture_rect(g.label[kind].albedo_texture,Rect2(r.position+Vector2(22,4),Vector2(156,109)),false)
+		middle(g.CN[kind],r.get_center().x,r.end.y-8,16,INK if hot else PAPER,head)
+	if g.peeling:
+		var sr=Rect2(g.cursor-Vector2(72,50),Vector2(144,100))
+		draw_texture_rect(g.label[g.picked_tag].albedo_texture,sr,false,Color(1,1,1,0.73))
+		draw_circle(g.cursor,5,INK)
+		draw_circle(g.cursor,3,HONEY)
+
+func _draw():
+	hitboxes.clear()
+	var g=game
+	if not g.ticket.number:return
+	header(g)
+	footer(g)
+	if g.state==g.LABEL:peel(g)
+
+	if g.menu:
+		hitboxes.clear()
+		draw_rect(Rect2(0,0,1440,900),Color("030c18bb"))
+		if g.menu in [1,4]:pause_panel(g)
+		else:shop(g)
+	if g.notes.size():
+		var y=809 if g.menu else 144
+		var width=head.get_string_size(g.notes[0],HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+52
+		pill(Rect2(720-width*0.5,y-30,width,46),INK,10,true)
+		middle(g.notes[0],720,y,18,HONEY,head)
+	var point=g.peeling or g.carrying
+	for b in hitboxes:
+		if b[0].has_point(g.cursor):point=true
+	if not g.menu and g.state==g.LABEL and tag_at(g.cursor)>=0:point=true
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if point else Input.CURSOR_ARROW)
+
+func pause_panel(g):
+	pill(Rect2(459,165,522,570),PANEL,20,true)
+	middle("Brotzeit",720,252,52,HONEY,logo)
+	if g.menu==4:
+		middle("清空这次试玩进度？",720,344,26,PAPER,head)
+		middle("余额、设备和图鉴都会重置。",720,395,18,MUTED)
+		button(Rect2(518,477,404,58),"取消","menu",1,1,21)
+		button(Rect2(518,556,404,58),"确认重新开始","reset",0,2,20)
+		return
+	middle("暂停中    /    进度自动保存",720,296,17,MUTED)
+	button(Rect2(518,346,404,58),"继续锯面包","menu",0,1,21)
+	button(Rect2(518,421,404,54),"切换全屏    F","fullscreen")
+	button(Rect2(518,492,196,54),"总音效   关" if g.sfx.muted else "总音效   开","sound",0,0 if g.sfx.muted else 3)
+	button(Rect2(726,492,196,54),"切片奖励音   开" if g.reward_sound else "切片奖励音   关","reward",0,3 if g.reward_sound else 0,17)
+	button(Rect2(518,563,404,54),"重新开始","menu",4)
+	button(Rect2(518,634,404,54),"保存并退出","quit")
+
+func shop(g):
+	var catalog=g.menu==3
+	pill(Rect2(236,85,968,730),PANEL,20,true)
+	button(Rect2(275,120,143,54),"升级工坊","menu",2,4 if catalog else 1,20)
+	button(Rect2(426,120,143,54),"收藏图鉴","menu",3,1 if catalog else 4,20)
+	text("余额",910,154,17,MUTED)
+	text(g.euros(g.money),969,157,27,HONEY,small)
+	var hot=tap(Rect2(1115,119,56,56),"menu",0)
+	cross(Vector2(1143,147),HONEY if hot else PAPER)
+	line(Vector2(275,199),Vector2(1165,199),LOW,1.4)
+	if catalog:
+		collection(g)
+		return
+	var details=["所有手动刀具每级增加 8% 切深","每级增加 %d%% 订单收入"%g.Ticket.PACK_PERCENT,"调好厚度再启动，升级提高切片速度","切完后自动把袋子拉到底","选好标签后自动居中，手动贴正奖励更高"]
+	for i in 5:
+		var y=211+i*113
+		var cost=g.price(i)
+		var title=g.NAMES[i]
+		var at=Vector2(314,y+52)
+		pill(Rect2(280,y+19,68,68),INK,14)
+		if i<4:shop_icon(i,at,HONEY)
+		else:
+			draw_rect(Rect2(at-Vector2(20,14),Vector2(40,28)),HONEY,false,2)
+			ear(at,0.53,HONEY)
+		text(title,373,y+44,22,PAPER,head)
+		if i<3:
+			for level in 3:
+				pill(Rect2(512+level*25,y+32,20,7),HONEY if level<g.levels[i] else LOW,3)
+			if i<2 and g.levels[i]:text("+%d%%"%(g.levels[i]*[8,g.Ticket.PACK_PERCENT][i]),603,y+43,17,HONEY,mono)
+		text(details[i],373,y+77,17,MUTED)
+		if i>=2 and g.levels[i]:
+			var active=[false,false,g.motor,g.robot,g.labeling][i]
+			button(Rect2(801,y+29,126,49),"已开启" if active else "已暂停","toggle",i,3 if active else 0,17)
+		if cost>0:
+			button(Rect2(942,y+29,216,49),("升级" if g.levels[i] or i==0 else "购买")+"   "+g.euros(cost),"buy",i,1 if g.money>=cost else 4,17)
+		else:middle("已满级" if i<3 else "已安装",1050,y+60,18,MUTED)
+		if i<4:line(Vector2(280,y+109),Vector2(1160,y+109),LOW,1)
+
+func collection(g):
+	var seen=0
+	for n in g.NEED:
+		if g.packs>=n:seen+=1
+	for n in g.found:
+		if n>0:seen+=1
+	var counts=[seen,g.owned_tools.count(true),g.owned_boards.count(true)]
+	var totals=[trays.size(),blades.size(),boards.size()]
+	for i in 3:
+		var x=276+i*298
+		var r=Rect2(x,213,290,51)
+		var hot=tap(r,"category",i)
+		var color=HONEY if i==category else (PAPER if hot else MUTED)
+		if hot or i==category:pill(r,Color("263a4b"),9)
+		middle(["可切物品","刀具","砧板"][i],x+115,246,19,color,head)
+		text("%d / %d"%[counts[i],totals[i]],x+177,245,16,color,mono)
+		if i==category:pill(Rect2(x+12,261,266,3),HONEY,1)
+	match category:
+		0:food_collection(g)
+		1:tool_collection(g)
+		2:board_collection(g)
+
+func food_collection(g):
+	text("面包",278,308,19,PAPER,head)
+	for i in 4:
+		var x=276+225*i
+		var unlocked=g.packs>=g.NEED[i]
+		pill(Rect2(x,325,213,223),INK,13)
+		draw_texture_rect(trays[i],Rect2(x+8,326,197,112),false,Color.WHITE if unlocked else Color("94a3b2"))
+		middle(g.DE[i],x+106,461,21,PAPER,logo)
+		middle(g.CN[i],x+106,490,16,MUTED)
+		if unlocked:middle("手动满分  "+g.euros(g.Ticket.full_price(i,g.levels[1])),x+106,526,17,HONEY,head)
+		else:middle("再装 %d 袋"%(g.NEED[i]-g.packs),x+106,526,17,MUTED)
+	text("意外来料",278,592,19,PAPER,head)
+	text("装满 10 袋后随机出现",380,592,16,MUTED)
+	for i in 3:
+		var x=276+i*300
+		pill(Rect2(x,609,288,153),INK,13)
+		if g.found[i]:
+			draw_texture_rect(trays[i+4],Rect2(x-8,642,164,93),false)
+			text(g.CN[i+4],150+x,662,19,PAPER,head)
+			text("满分 "+g.euros(g.Ticket.full_price(i+4,g.levels[1])),150+x,695,16,HONEY,head)
+			text("已装 %d 袋"%g.found[i],150+x,724,15,MUTED)
+		else:
+			middle("?",x+144,689,48,LOW,logo)
+			middle("尚未发现",x+144,729,16,MUTED)
+
+func gear_button(g,i,r):
+	var owned=g.owned_tools[i] if category==1 else g.owned_boards[i]
+	var active=(g.tool==i and not g.motor) if category==1 else g.board_id==i
+	if active:
+		pill(r,Color("25564f"),9)
+		middle("使用中",r.get_center().x,r.get_center().y+6,18,Color("c0f1d0"),head)
+	elif owned:
+		button(r,"换用","gear",[category,i],0,18)
+	else:
+		var cost=g.GEAR_COST[category][i]
+		button(r,"解锁   "+g.euros(cost),"gear",[category,i],1 if g.money>=cost else 4,17)
+
+func tool_collection(g):
+	for i in 3:
+		var x=276+300*i
+		var active=g.tool==i and not g.motor
+		pill(Rect2(x,294,288,453),INK,15)
+		pill(Rect2(x+9,303,270,208),Color("304749") if active else Color("2a3b4b"),11)
+		var tint=[Color("cc9965"),Color("e27a45"),Color("4fc4bc")][i]
+		text("0%d"%(i+1),x+26,340,19,tint,mono)
+		draw_set_transform(Vector2(x+[127,137,141][i],403),-0.49)
+		draw_texture_rect(blades[i],Rect2(-144,-82,288,164),false)
+		draw_set_transform(Vector2.ZERO,0)
+		middle(g.TOOLS[i],x+144,565,24,PAPER,head)
+		middle("基础切深   × %.2f"%g.CUT_POWER[i],x+144,606,18,MUTED)
+		for j in 3:pill(Rect2(x+103+j*29,630,24,5),tint if j<=i else LOW,2)
+		gear_button(g,i,Rect2(x+22,671,244,52))
+
+func board_collection(g):
+	for i in 4:
+		var x=276+int(i%2)*452
+		var y=294+floori(i/2.0)*244
+		pill(Rect2(x,y,436,225),INK,14)
+		pill(Rect2(x+10,y+10,219,205),Color("304749") if i==g.board_id else Color("2a3b4b"),10)
+		text("0%d"%(i+1),x+27,y+45,18,MUTED,mono)
+		draw_texture_rect(boards[i],Rect2(x-7,y+44,244,139),false)
+		middle(g.BOARDS[i],x+334,y+73,21,PAPER,head)
+		middle(["浅色枫木","端纹胡桃木","双色树脂","金边深色岩板"][i],x+334,y+108,16,MUTED)
+		gear_button(g,i,Rect2(x+245,y+141,175,49))
+
+func hit(at):
+	var g=game
+	for b in hitboxes:
+		if not b[0].has_point(at):continue
+		var arg=b[2]
+		match b[1]:
+			"menu":g.open_menu(arg)
+			"fullscreen":g.flip_size()
+			"sound":g.sfx.muted=not g.sfx.muted;g.save()
+			"width":g.change_width(arg)
+			"drawer":g.drawer_open=not g.drawer_open
+			"bread":g.choose(arg)
+			"start":g.start_motor()
+			"category":category=arg;g.notes=[];hitboxes.clear();queue_redraw()
+			"gear":g.get_gear(arg[0],arg[1])
+			"reward":g.reward_sound=not g.reward_sound;g.save()
+			"toggle":g.toggle(arg)
+			"buy":g.buy(arg)
+			"reset":g.open_menu(0);g.reset_game()
+			"quit":g.save();get_tree().quit()
+		return true
+	if not g.menu and g.state==g.LABEL:
+		var id=tag_at(at)
+		if id>=0:g.pick_tag(id);return true
+	if g.menu:
+		if g.menu in [2,3] and not Rect2(236,85,968,730).has_point(at):g.open_menu(0)
+		return true
+	return false

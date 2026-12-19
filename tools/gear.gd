@@ -1,0 +1,52 @@
+extends SceneTree
+func _initialize():
+	render.call_deferred()
+
+func render():
+	var vp=SubViewport.new()
+	vp.size=Vector2i(528,300)
+	vp.transparent_bg=true
+	vp.own_world_3d=true
+	vp.msaa_3d=Viewport.MSAA_4X
+	vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	root.add_child(vp)
+	var scene=load("res://bakery.gd").new()
+	vp.add_child(scene)
+	for name in ["walnut","mint","onyx"]:
+		var pixels=FileAccess.get_file_as_bytes(ProjectSettings.globalize_path("res://../local/")+name+".rgb")
+		var im=Image.create_from_data(1536,832,false,Image.FORMAT_RGB8,pixels)
+		im.save_webp("res://art/"+name+".webp",false,0.93)
+	scene.create_space()
+	for n in scene.get_children():
+		if n is Node3D and not (n is Camera3D or n is Light3D):n.hide()
+	for id in range(4,7):
+		scene.prepare_shape(id)
+		var parent=scene.node(scene,Vector3(-scene.span*0.5,-scene.H[id]*0.5,0))
+		scene.part(0,scene.length_mm,parent)
+		scene.camera.position=Vector3(-6,6.1,13)
+		scene.camera.look_at(Vector3.ZERO)
+		scene.camera.fov=12.8 if id!=6 else 12.1
+		await snap(vp,"tray%d"%id)
+		parent.queue_free()
+	for id in scene.tools.size():
+		var parent=scene.tools[id]
+		parent.show()
+		scene.camera.position=Vector3(-12,5,4)
+		scene.camera.look_at(Vector3(0,0.51,0.55))
+		scene.camera.fov=20.7
+		await snap(vp,"tool%d"%id)
+		parent.hide()
+	for id in scene.boards.size():
+		scene.select_board(id)
+		scene.camera.position=Vector3(-4,12,15)
+		scene.camera.look_at(Vector3.ZERO)
+		scene.camera.fov=23
+		await snap(vp,"board%d"%id)
+	quit()
+
+func snap(vp,key):
+	for i in 3:await process_frame
+	await RenderingServer.frame_post_draw
+	var pic=vp.get_texture().get_image()
+	print("RENDER ",key," ",pic.get_used_rect())
+	pic.save_webp("res://art/%s.webp"%key,false,0.95)

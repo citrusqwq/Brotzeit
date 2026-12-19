@@ -1,0 +1,483 @@
+extends Node
+var g
+var out=""
+var full=false
+func shot(id):
+	if full:return
+	g.ui.queue_redraw()
+	for i in 3:await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var pic=get_viewport().get_texture().get_image()
+	print("SNAP ",id," ",pic.get_size())
+	pic.save_jpg(out+id+".jpg",0.94)
+func run(t):
+	for i in ceili(60*t):
+		g.advance(1.0/60)
+func stroke(r):
+	g.saw(r*510)
+	g.advance(1.0/60)
+func cut():
+	var n=g.cutn
+	for i in 12:
+		stroke(1 if g.drag_z<=0 else -1)
+		if g.cutn>n:break
+	assert(g.cutn==n+1)
+	run(0.39)
+func cut_all():
+	for i in 26:
+		if g.state!=g.CUT:break
+		cut()
+	run(0.65)
+	assert(g.state==g.BAG)
+func mouse(at,pressed):
+	var e=InputEventMouseButton.new()
+	e.position=at
+	e.button_index=MOUSE_BUTTON_LEFT
+	e.pressed=pressed
+	g._input(e)
+func drag(step):
+	var e=InputEventMouseMotion.new()
+	e.position=Vector2(697,450)
+	e.relative=step
+	g._input(e)
+func click(p):
+	mouse(p,true)
+	mouse(p,false)
+
+func label_at(id):
+	return g.ui.tag_rect(g.ticket.labels.find(id)).get_center()
+
+func reload_progress():
+	if g.group:g.group.queue_free()
+	if g.shell_shadow:g.shell_shadow.queue_free()
+	g.restore()
+	g.load_loaf()
+
+func width_to(w):
+	while g.thickness!=w:
+		var old=g.thickness
+		g.change_width(signi(w-old))
+		assert(g.thickness!=old)
+
+func seed_colors():
+	var colors=PackedColorArray()
+	for piece in g.pieces:
+		for child in piece.obj.get_children():
+			if child is MultiMeshInstance3D:
+				var mesh=child.multimesh
+				for i in mesh.instance_count:colors.append(mesh.get_instance_color(i))
+	return colors
+
+func check_seeds():
+	for id in [1,2]:
+		g.begin(id,false)
+		var original=seed_colors()
+		assert(not original.is_empty())
+		for width in [13,12,11,10,9,8,9,10,11,12,13,14,15,16,17,18]:
+			g.change_width(signi(width-g.thickness))
+			assert(g.thickness==width and seed_colors()==original)
+			await get_tree().process_frame
+		cut()
+		g.change_width(-1)
+		assert(g.cutn==1 and g.thickness==17 and seed_colors()==original)
+		g.reset_game()
+	print("SEEDS PASS: 8-18 mm both seeded loaves keep every seed tint before and after the first cut")
+
+func unit_test():
+	var order=g.Ticket.new()
+	var counts=[0,0,0]
+	for level in 36:
+		order.issue(level,100,counts,g.rng)
+		assert(order.item<4 and g.NEED[order.item]<=level)
+		assert(order.labels.count(order.item)==1 and order.width in range(8,19))
+		for id in order.labels:assert(g.NEED[id]<=level and order.labels.count(id)==1)
+		assert(order.labels.size()==mini(3,order.bread_count()))
+	order.item=0
+	order.width=12
+	var full_pay=order.grade(0,[12,12,12],0,true,false,0)
+	assert(full_pay==50 and g.euros(full_pay)=="€0.50")
+	assert(order.grade(0,[12],0,true,false,1)==65 and order.grade(0,[12],0,true,true,0)<50)
+	assert(g.euros(0)=="€0.00" and g.euros(1001)=="€10.01")
+	for n in 16:
+		var a=n&1!=0
+		var b=n&2!=0
+		var c=n&4!=0
+		var d=n&8!=0
+		var paid=order.grade(0 if a else 1,[12,12 if b else 9,12],0 if c else 1,d,false,0)
+		assert(order.marks==[a,b,c,d])
+		if n!=15:assert(paid<full_pay)
+	print("PASS: unlock gates, tags, all 16 score combinations")
+
+func start(scene):
+	g=scene
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("out="):out=arg.substr(4)
+	full="--verify" in OS.get_cmdline_user_args()
+	await get_tree().process_frame
+	unit_test()
+	assert(g.sfx.fx.size()==41)
+	for sound in g.sfx.fx.values():assert(sound.get_length()>0.09)
+	# Exercise the real players through this test instance's silent mixer.
+	AudioServer.set_bus_mute(0,true)
+	g.sfx.muted=false
+	g.get_gear(2,1)
+	g.get_gear(1,2)
+	assert(g.board_id==0 and g.tool==0 and g.money==0)
+	g.notes=[]
+	g.open_menu(1)
+	run(0.1)
+	assert(g.sfx.idx==0)
+	g.open_menu(0)
+	run(0.10)
+	assert(g.sfx.idx==1 and g.sfx.voices[1].stream==g.sfx.fx["receipt"])
+	run(0.51)
+	assert(g.sfx.idx==1)
+	assert(g.ticket.number==1 and g.state==g.ORDER and not g.group)
+	await shot("order")
+	run(0.76)
+	assert(g.state==g.ENTER and g.group.position.y>1.0)
+	assert(g.sfx.voices[g.sfx.idx].stream==g.sfx.fx["fall"])
+	await shot("fall")
+	run(0.85)
+	assert(g.state==g.CUT and g.type_id==0 and g.ticket.labels==[0])
+	assert(g.sfx.idx==3 and g.sfx.voices[3].stream==g.sfx.fx["land0"])
+	await shot("start")
+	mouse(Vector2(640,450),true)
+	for i in 25:drag(Vector2(2,89))
+	mouse(Vector2(640,450),false)
+	assert(g.progress>0.02 and g.progress<0.20 and g.cutn==0)
+	assert(g.sfx.idx==4)
+	var last_pitch=0.0
+	for i in 12:
+		if i==2:run(3.0)
+		if full and i==5:reload_progress()
+		cut()
+		var voice=g.sfx.voices[g.sfx.idx]
+		assert(voice.stream==g.sfx.fx["reward"])
+		if i<6:assert(voice.pitch_scale>last_pitch)
+		else:assert(is_equal_approx(voice.pitch_scale,2.0))
+		last_pitch=voice.pitch_scale
+		# Let the audio mixer release each simulated stroke before the next one.
+		if full:await get_tree().process_frame
+		if i==3:await shot("four")
+	assert(g.money==0 and g.ticket.payout==0)
+	if full:g.sfx.muted=true # fast-forward the remaining hundreds of simulated strokes
+	cut_all()
+	g.pull(250)
+	if full:
+		g.save()
+		reload_progress()
+		assert(g.state==g.BAG and abs(g.drawn-250.0/480.0)<0.001)
+	g.pull(280)
+	run(0.75)
+	assert(g.state==g.LABEL and g.money==0)
+	await shot("first-tag")
+	mouse(label_at(0),true)
+	mouse(Vector2(4,4),false)
+	assert(g.packs==0 and g.state==g.LABEL and g.money==0)
+	g.sfx.muted=false
+	mouse(label_at(0),true)
+	var first_voice=g.sfx.idx
+	mouse(g.tag_center(),false)
+	assert(g.ticket.marks==[true,true,true,true] and g.packs==1)
+	g.drop_tag(g.tag_center())
+	assert(g.money==50 and g.ticket.payout==50 and g.packs==1)
+	for i in 4:
+		run(0.10)
+		assert(g.sfx.idx==(first_voice+i+1)%g.sfx.voices.size())
+		assert(g.sfx.voices[g.sfx.idx].stream==g.sfx.fx["check"])
+		if i==1:
+			await shot("tally")
+			g.open_menu(1)
+			run(0.4)
+			assert(g.sfx.idx==(first_voice+2)%g.sfx.voices.size())
+			g.open_menu(0)
+	run(0.55)
+	assert(g.sfx.idx==(first_voice+5)%g.sfx.voices.size())
+	assert(g.sfx.voices[g.sfx.idx].stream==g.sfx.fx["perfect"])
+	await shot("perfect")
+	if full:
+		var balance=g.money
+		reload_progress()
+		assert(g.state==g.ORDER and g.packs==1 and g.money==balance)
+	else:
+		run(1.95)
+		assert(g.state==g.MOVE and g.ticket.number==1)
+		assert(g.sfx.voices[g.sfx.idx].stream==g.sfx.fx["tear"])
+		await shot("tear")
+		run(0.19)
+		await shot("falling-slip")
+		run(0.305)
+		assert(g.state==g.MOVE and g.ticket.number==1)
+		assert(g.sfx.idx==(first_voice+6)%g.sfx.voices.size())
+		await shot("empty-slot")
+		run(0.15)
+		assert(g.state==g.ORDER and g.ticket.number==2)
+		assert(g.sfx.idx==(first_voice+7)%g.sfx.voices.size())
+		await shot("next-ticket")
+	g.sfx.muted=false
+	run(0.10)
+	assert(g.sfx.voices[g.sfx.idx].stream==g.sfx.fx["receipt"])
+	g.get_gear(1,1)
+	assert(g.money==50 and g.tool==0 and not g.owned_tools[1])
+	g.notes=[]
+	for index in range(2,6):
+		run(2.3)
+		assert(g.ticket.number==index and g.ticket.labels==[0] and g.state==g.CUT)
+		var initial=g.money
+		width_to(g.ticket.width)
+		if index==2:
+			cut()
+			assert(g.sfx.voices[g.sfx.idx].stream==g.sfx.fx["reward"])
+			assert(is_equal_approx(g.sfx.voices[g.sfx.idx].pitch_scale,1.0))
+			if full:g.sfx.muted=true
+			g.change_width(-1)
+			cut()
+			g.change_width(1)
+			if full:
+				g.save()
+				reload_progress()
+				assert(g.pieces[1].b-g.pieces[1].a==13 and g.cutn==2)
+		cut_all()
+		assert(g.money==initial)
+		g.pull(510)
+		run(0.65)
+		if index==2:g.sfx.muted=false
+		mouse(label_at(0),true)
+		mouse(g.tag_center(),false)
+		assert(g.ticket.marks==[true,index!=2,true,true])
+		assert(g.money==initial+(28 if index==2 else 50))
+		if index==4:
+			g.open_menu(2)
+			await shot("early")
+			g.open_menu(3)
+			g.ui.category=1
+			await shot("first-saw")
+			g.ui.category=0
+			g.open_menu(0)
+			g.get_gear(1,1)
+			assert(g.tool==1 and g.levels[0]==0 and g.money==28)
+		if index==2:
+			run(0.2)
+			assert(g.sfx.voices[g.sfx.idx].stream==g.sfx.fx["miss"])
+			run(0.8)
+			assert(g.sfx.voices[g.sfx.idx].stream==g.sfx.fx["stamp"])
+			await shot("uneven")
+			if full:g.sfx.muted=true
+		else:run(1.0)
+		run(2.5)
+		await get_tree().process_frame
+	assert(g.packs==5 and g.state==g.ORDER and g.ticket.item==1)
+	if full:reload_progress()
+	run(1.2)
+	assert(not g.group and g.ticket.labels.size()==2 and g.drawer_amount==1)
+	await shot("two")
+	if not full:
+		click(Vector2(720,707))
+		run(0.3)
+		await shot("closed")
+		assert(not g.drawer_open)
+		click(Vector2(720,866))
+		run(0.33)
+		await shot("drawer")
+		click(g.ui.tray_rect(0,2).get_center())
+	else:g.choose(0)
+	assert(g.state==g.ENTER and g.type_id==0)
+	run(0.36)
+	await shot("drop")
+	run(0.9)
+	width_to(g.ticket.width)
+	cut_all()
+	g.pull(500)
+	run(0.67)
+	if full:
+		var opts=g.ticket.labels.duplicate()
+		reload_progress()
+		assert(g.ticket.labels==opts and g.state==g.LABEL)
+	await shot("labels2")
+	mouse(label_at(1),true)
+	mouse(g.tag_center(),false)
+	assert(g.ticket.marks==[false,true,true,true])
+	run(0.9)
+	await shot("wrong-bread")
+	run(3.7)
+	g.money+=g.price(2) # Isolated fixture for automation checks.
+	g.buy(2)
+	assert(g.motor and not g.machine_running)
+	for index in range(7,15):
+		assert(g.ticket.number==index)
+		if g.ticket.item<4:
+			assert(g.state==g.ORDER)
+			if index==13:
+				await shot("all")
+				g.open_menu(3)
+				await shot("catalog")
+				g.open_menu(0)
+			if not full:
+				await shot("tray%d"%index)
+				click(g.ui.tray_rect(g.ticket.item,g.ticket.bread_count()).get_center())
+			else:g.choose(g.ticket.item)
+		else:
+			assert(index>=11)
+			await shot("odd-fall")
+		run(1.3)
+		assert(g.state==g.CUT and g.cutn==0)
+		assert(g.type_id==g.ticket.item)
+		if index<=10:assert(g.type_id<4)
+		if index==11:
+			assert(g.type_id>=4)
+			await shot("odd")
+		width_to(g.ticket.width)
+		if not full and index==13:
+			await shot("before-swap")
+			click(Vector2(720,866))
+			run(0.35)
+			await shot("swap")
+			assert(g.drawer_open)
+			click(g.ui.tray_rect(0,4).get_center())
+			run(1.0)
+			assert(g.type_id==0 and not g.auto_cut())
+			await shot("reselect")
+			click(Vector2(720,866))
+			run(0.35)
+			await shot("reopened")
+			click(g.ui.tray_rect(g.ticket.item,4).get_center())
+			run(1.0)
+			await shot("motor")
+			click(Vector2(275,778))
+		else:g.start_motor()
+		assert(g.auto_cut())
+		var balance=g.money
+		if index==7:
+			g.sfx.muted=false
+			last_pitch=0.0
+			for i in 8:
+				for frame in 90:
+					g.advance(1.0/60)
+					if g.cutn>i:break
+				var note=g.sfx.voices[g.sfx.idx]
+				assert(g.cutn==i+1 and note.stream==g.sfx.fx["reward"])
+				assert(note.pitch_scale>=last_pitch and note.volume_db<-10)
+				last_pitch=note.pitch_scale
+				if full:await get_tree().process_frame
+			assert(is_equal_approx(last_pitch,2.0))
+			if full:g.sfx.muted=true
+		run(23.0)
+		assert(g.state==g.BAG and g.money==balance)
+		g.pull(500)
+		run(1)
+		assert(g.state==g.LABEL)
+		if index==9 or index==11:await shot("labels%d"%index)
+		var choice=g.ticket.item
+		if index==9:
+			for id in g.ticket.labels:
+				if id!=g.ticket.item:choice=id;break
+		if index==13:
+			g.money=maxi(g.money,g.price(4))
+			g.buy(4)
+			run(2.25)
+			assert(g.state==g.LABEL)
+		mouse(label_at(choice),true)
+		mouse(g.tag_center()+Vector2(74 if index==8 else 0,0),false)
+		assert(g.state==g.SEAL and g.ticket.marks==[true,true,index!=9,index!=8])
+		run(1)
+		if index in [8,9,11]:await shot("result%d"%index)
+		run(3.7)
+		await get_tree().process_frame
+	assert(g.packs==14)
+	g.money=2695
+	g.buy(0)
+	assert(g.money==2595 and g.levels[0]==1 and g.motor)
+	g.notes=[]
+	g.open_menu(2)
+	await shot("shop")
+	if full:
+		g.get_gear(2,1)
+		assert(g.motor and g.board_id==1)
+		g.get_gear(1,2)
+		g.get_gear(2,2)
+	else:
+		click(Vector2(497,150))
+		await shot("collection")
+		click(Vector2(720,236))
+		await shot("blades")
+		click(Vector2(1014,698))
+		assert(g.tool==2 and not g.motor)
+		await shot("equipped")
+		click(Vector2(1014,236))
+		await shot("boards")
+		click(Vector2(1050,457))
+		await shot("walnut")
+		assert(g.board_id==1)
+		click(Vector2(610,700))
+	assert(g.tool==2 and g.board_id==2 and g.money==1445)
+	g.get_gear(2,0)
+	g.get_gear(2,2)
+	g.get_gear(1,0)
+	g.get_gear(1,2)
+	assert(g.money==1445 and g.board_id==2 and g.tool==2)
+	g.open_menu(1)
+	await shot("pause")
+	if full:g.reward_sound=false
+	else:click(Vector2(801,517))
+	assert(not g.reward_sound)
+	g.open_menu(0)
+	g.save()
+	if full:
+		g.tool=0;g.board_id=0;g.reward_sound=true;g.money=0
+		reload_progress()
+		assert(g.board_id==2 and g.tool==2 and not g.reward_sound and g.money==1445)
+		assert(g.owned_boards==[true,true,true,false] and g.owned_tools==[true,true,true])
+	if g.ticket.needs_choice():g.choose(0)
+	run(2.1)
+	assert(g.state==g.CUT)
+	g.sfx.muted=false
+	cut()
+	assert(g.sfx.voices[g.sfx.idx].stream!=g.sfx.fx["reward"])
+	await shot("newboard")
+	g.get_gear(2,3)
+	assert(g.boards[3].visible and not g.boards[2].visible and g.cutn==1)
+	await shot("onyx")
+	g.get_gear(2,1)
+	await shot("endgrain")
+	if full:
+		var old=ConfigFile.new()
+		assert(old.load(g.savefile)==OK)
+		old.erase_section_key("bakery","collection")
+		var shop=old.get_value("bakery","shop")
+		shop[2][0]=2
+		old.set_value("bakery","shop",shop)
+		var work=old.get_value("bakery","work")
+		work.append(7)
+		shop[0]=127
+		old.set_value("bakery","shop",shop)
+		old.set_value("bakery","work",work)
+		old.save(g.savefile)
+		reload_progress()
+		assert(g.money==60 and g.owned_tools==[true,true,true] and g.tool==2 and g.levels[0]==0 and g.board_id==0)
+	g.reset_game()
+	assert(g.owned_tools==[true,false,false] and g.owned_boards==[true,false,false,false] and g.board_id==0)
+	g.get_gear(1,2)
+	assert(g.money==0 and g.tool==0)
+	g.money=550
+	g.get_gear(1,2)
+	assert(g.money==0 and g.tool==2 and not g.owned_tools[1])
+	g.reset_game()
+	g.sfx.muted=true
+	var before_print=g.sfx.idx
+	run(0.55)
+	assert(g.sfx.idx==before_print)
+	await check_seeds()
+	print("RECEIPT PASS: marks on beat, pause, perfect and partial stamps, next slip")
+	print("AUDIO PASS: new tickets, mute, 12 manual and 8 motor pitches, gap, reload, next order")
+	print("EURO PASS: first perfect 50 cents, no slice money, retries, one payout, balance, upgrades")
+	print("WORKSHOP PASS: 41 sounds, drop timing, rewards, gear, upgrades, ownership, reset")
+	assert(g.state==g.ORDER and g.ticket.number==1 and g.money==0 and not g.motor)
+	if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
+	print("ORDER PASS: 14 packs, drops, receipts, save, automation, reset")
+	await get_tree().create_timer(0.65).timeout
+	for voice in g.sfx.voices:
+		voice.stop()
+		voice.stream=null
+	await get_tree().create_timer(0.15).timeout
+	get_tree().quit()

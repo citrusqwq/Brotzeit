@@ -1,0 +1,8 @@
+# Editor, OS and local playtests
+.DS_Store
+.godot/
+*.import
+/local/
+/*.app/
+/build/
+*.log
