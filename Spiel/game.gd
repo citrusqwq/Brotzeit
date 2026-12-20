@@ -28,6 +28,7 @@ var pub_drinks=0
 var pub_serving={}
 var depot
 var dispenser
+var roll
 var brush
 var intro_time=0.0
 const Supply=preload("res://supply.gd")
@@ -126,6 +127,9 @@ func _ready():
 	dispenser=preload("res://dispenser.gd").new()
 	add_child(dispenser)
 	dispenser.build(self)
+	roll=preload("res://bag_roll.gd").new()
+	add_child(roll)
+	roll.build(self)
 	brush=preload("res://brush.gd").new()
 	add_child(brush)
 	brush.build(self)
@@ -294,6 +298,7 @@ func accept_letter():
 	save()
 
 func wait_for_item():
+	roll.prime=false
 	dispenser.sync()
 	state=ORDER if ticket.number else IDLE
 	ui.hitboxes.clear()
@@ -591,7 +596,8 @@ func nudge(words):
 func go_bag():
 	state=BAG;phase=0.0;drawn=0.0;carrying=false;playing=false;key_target=0.0
 	bagmesh.hide()
-	bagmesh.scale.x=0.16
+	roll.prime=false
+	roll.sync()
 
 func step_cut(quiet=false):
 	var x=blade_x()
@@ -650,7 +656,9 @@ func saw(travel):
 	if progress>=1:step_cut()
 
 func pull(distance):
-	if state!=BAG:return
+	if state!=BAG or distance==0:return
+	if playing or robot:roll.prime=false
+	if drawn==0 and distance>0 and robot:sfx.play("motor",1.33,-16)
 	drawn=clampf(drawn+distance/(480.0*length_mm/DEFAULT_MM),0,1)
 	if grain_clock<=0:
 		sfx.play("film",1.0,-5)
@@ -805,7 +813,7 @@ func dust(dt):
 		if abs(o.position.z)>2.7:o.position.z=sign(o.position.z)*2.7;a.v.z*=-0.42
 
 func gather():
-	if state==BAG:return smoothstep(0.0,0.37,drawn)
+	if state==BAG:return smoothstep(.10,.40,drawn)
 	return 1.0 if state in [LABEL,SEAL,MOVE] else 0.0
 
 func set_pieces(dt,snap=false):
@@ -848,19 +856,18 @@ func set_pieces(dt,snap=false):
 		shell_shadow.position.x=group.position.x+(span+lowest)*0.5
 		shell_shadow.scale.x=(span-lowest+0.8)/(span+0.8)
 	if state in [BAG,LABEL,SEAL]:
-		var opening=inverse_lerp(0.32,1.0,maxf(0.32,drawn))
-		var shrink=0.156+opening*0.844
-		var extra=slide_gap*cutn
-		var lift=smoothstep(0.08,0.38,drawn)
-		bagmesh.scale.x=shrink+extra/span*opening
-		bagmesh.position.x=lowest-0.94*(1.0-lift)-0.02
-		bagmesh.scale.z=0.96+0.04*lift+0.055*sin(opening*PI)
-		bagmesh.scale.y=0.21+0.79*lift+0.04*sin(opening*PI)
-		if state==BAG and phase<0.7:
-			bagmesh.position.x=minf(bagmesh.position.x,-3.96)
-			bagmesh.visible=phase>0.36 or drawn>0.02
-			if drawn>0.015:bagmesh.position.x=lowest-0.94*(1.0-lift)-0.02
-		else:bagmesh.show()
+		# Slide the folded bag out of the roll before opening it over the stack.
+		var feed=smoothstep(.0,.38,drawn)
+		var opening=clampf((drawn-.36)/.64,0.,1.)
+		var lift=smoothstep(.12,.40,drawn)
+		var outlet=roll.OUTLET-group.position
+		var mouth=lerpf(.156,1.+slide_gap*cutn/span,opening)
+		bagmesh.scale.x=lerpf(.86/span,mouth,feed)
+		bagmesh.position=outlet.lerp(Vector3(lowest-.02,0,0),feed)
+		bagmesh.position.y+=.21*sin(feed*PI)
+		bagmesh.scale.z=lerpf(.69/W[type_id],1.,lift)+.055*sin(opening*PI)
+		bagmesh.scale.y=lerpf(.036,1.,lift)+.04*sin(opening*PI)
+		bagmesh.visible=drawn>0.
 
 func sync_tool(dt):
 	for i in tools.size():tools[i].visible=i==tool and not motor and state==CUT
@@ -898,7 +905,7 @@ func frame_limit(focused):
 	if brush.held or brush.returning>0 or carrying or peeling or playing:return 60
 	if state in [ENTER,SEAL,MOVE] or (state!=IDLE and receipt_age<.85):return 60
 	if state==CUT and (auto_cut() or raised>0 or key_target!=0):return 60
-	if state==BAG and (robot or phase<.7):return 60
+	if state==BAG and (robot or roll.prime or phase<.7):return 60
 	if state==LABEL and (phase<.6 or tag_flight>0):return 60
 	return 24
 
@@ -929,6 +936,7 @@ func advance(dt):
 			pub.update(dt)
 			if not auto_cut() and state not in [ORDER,BAG,LABEL,SEAL,MOVE]:return
 		elif menu!=WAREHOUSE or state not in [SEAL,MOVE]:return
+	if state!=BAG:roll.sync()
 	dispenser.advance(dt)
 	brush.advance(dt)
 	dust(dt)
@@ -967,7 +975,14 @@ func advance(dt):
 			saw(clampf(dest-drag_z,-dt*6.4,dt*6.4)*112)
 			if abs(drag_z-dest)<0.0001:key_target=0
 	elif state==BAG:
-		if phase>0.42 and (robot or playing):pull(510.0*dt)
+		if phase>.42 and (robot or playing):
+			pull(510.*dt)
+		elif roll.prime and drawn<roll.FEED:
+			pull(minf(380.*dt,(roll.FEED-drawn)*480.*length_mm/DEFAULT_MM))
+			if drawn>=roll.FEED-.001:
+				roll.prime=false
+				save()
+		roll.sync()
 	elif state==LABEL:
 		group.position.x=lerpf(start_x,start_x-0.64,smoothstep(0,0.48,phase))
 		group.rotation.y=0.23*smoothstep(0,0.50,phase)
@@ -1132,6 +1147,9 @@ func _input(e):
 			if ui.hit(cursor) or menu:return
 			if brush.press(cursor):return
 			if dispenser.roll_at(cursor)>=0:return
+			if state==BAG:
+				if robot or (drawn<=0. and not roll.hit(cursor)):return
+				roll.prime=false
 			if (state==CUT and not motor) or state==BAG:
 				drawer_open=false
 				carrying=true
@@ -1141,6 +1159,7 @@ func _input(e):
 
 		else:
 			if peeling and state==LABEL and not menu:drop_tag(cursor)
+			if carrying and state==BAG and drawn==0. and roll.hit(cursor):roll.prime=true
 			if carrying and state in [CUT,BAG]:save()
 			carrying=false
 			peeling=false

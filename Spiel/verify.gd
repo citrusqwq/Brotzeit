@@ -1007,6 +1007,89 @@ func unit_test():
 		if n!=15:assert(paid<full_pay)
 	print("PASS: unlock gates, tags, all 16 score combinations")
 
+func bag_test():
+	g.reset_game()
+	g.sfx.muted=true
+	run(2.)
+	await shot("loaf")
+	cut_all()
+	var grip=g.roll.grip()
+	assert(g.roll.hit(grip) and not g.bagmesh.visible and g.drawn==0.)
+	mouse(Vector2(752,478),true)
+	drag(Vector2(512,0))
+	mouse(Vector2(752,478),false)
+	run(.4)
+	assert(g.drawn==0. and not g.bagmesh.visible)
+	await shot("ready")
+	click(grip)
+	run(.14)
+	assert(g.drawn>0. and g.drawn<g.roll.FEED and g.bagmesh.visible)
+	await shot("pull")
+	run(.45)
+	assert(is_equal_approx(g.drawn,g.roll.FEED) and not g.roll.prime)
+	await shot("primed")
+	if full:
+		reload_progress()
+		assert(is_equal_approx(g.drawn,g.roll.FEED) and g.bagmesh.visible)
+	mouse(grip,true)
+	drag(Vector2(180,0))
+	run(.16)
+	await shot("half")
+	drag(Vector2(310,0))
+	mouse(grip,false)
+	run(.6)
+	assert(g.state==g.LABEL and g.drawn==1.)
+	await shot("wrap")
+	g.reset_game()
+	g.supply.shipped=72
+	g.supply.bulk_intro=true
+	g.supply.level=1
+	g.ticket=g.new_ticket(true,8)
+	g.wait_for_item()
+	for i in 3:g.inbox.pending.append(g.new_ticket(false,1))
+	g.thickness=8
+	g.begin(2,false)
+	cut_all()
+	await shot("busy")
+	mouse(g.roll.grip(),true)
+	drag(Vector2(111,0))
+	mouse(g.roll.grip(),false)
+	run(.15)
+	assert(g.state==g.BAG and absf(g.drawn-111./480.)<.001)
+	g.money=750
+	g.buy(3)
+	run(.11)
+	assert(g.roll.motor.visible and not g.roll.hit(grip) and g.drawn>.3)
+	run(1.)
+	assert(g.state==g.LABEL)
+	g.reset_game()
+	g.money=750
+	g.buy(3)
+	run(2.)
+	while g.state==g.CUT:g.step_cut(true)
+	run(.55)
+	assert(g.drawn>0. and g.drawn<.3 and g.bagmesh.visible)
+	await shot("motor-pull")
+	run(1.6)
+	assert(g.state==g.LABEL and g.drawn==1.)
+	g.reset_game()
+	g.ticket.item=6
+	g.begin(6,false)
+	while g.state==g.CUT:g.step_cut(true)
+	run(.65)
+	var key=InputEventKey.new()
+	key.keycode=KEY_SPACE
+	key.pressed=true
+	g._input(key)
+	run(.3)
+	assert(g.drawn>0. and g.drawn<1. and g.bagmesh.visible)
+	run(.5)
+	key.pressed=false
+	g._input(key)
+	assert(g.state==g.LABEL and g.drawn==1.)
+	g.reset_game()
+	print("BAGS PASS: dispenser, wrong origin, click, resume, drag, mid-bag upgrade, automatic feed, short sleeve and keyboard")
+
 func start(scene):
 	g=scene
 	for arg in OS.get_cmdline_user_args():
@@ -1014,6 +1097,11 @@ func start(scene):
 	full="--verify" in OS.get_cmdline_user_args()
 	await get_tree().process_frame
 	unit_test()
+	if "--bags" in OS.get_cmdline_user_args():
+		await bag_test()
+		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
+		get_tree().quit()
+		return
 	if "--cakes" in OS.get_cmdline_user_args():
 		await pastry_test()
 		await label_machine_test()
@@ -1417,6 +1505,7 @@ func start(scene):
 	var before_print=g.sfx.idx
 	run(0.55)
 	assert(g.sfx.idx==before_print)
+	await bag_test()
 	await check_seeds()
 	await arrivals_test()
 	await reel_test()

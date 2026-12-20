@@ -312,18 +312,20 @@ func dispatch(g):
 		return
 	if g.state==g.MOVE or g.receipt_age<.44:return
 	var y=363
+	var packing=g.state==g.BAG and g.inbox.pending.size()>=2
 	if t.qty>1:
 		var mode="前台取货"
 		if t.wholesale:
 			mode="总部专单" if t.qty==g.Supply.LARGE else "门店供货"
-		pill(Rect2(41,y,254,72),INK,9,true)
+		pill(Rect2(41,y,254,42 if packing else 72),INK,9,true)
 		text(mode,56,y+28,17,HONEY,head)
 		middle("%d / %d 袋"%[t.packed(),t.qty],222,y+28,16,PAPER,head)
-		var status="交齐后结算"
-		if s.use_line(t):status="每款打样一袋"
-		text(status,56,y+55,15,MUTED)
-		middle(g.euros(t.value),235,y+55,16,PAPER,small)
-		y+=80
+		if packing:y+=50
+		else:
+			var status="每款打样一袋" if s.use_line(t) else "交齐后结算"
+			text(status,56,y+55,15,MUTED)
+			middle(g.euros(t.value),235,y+55,16,PAPER,small)
+			y+=80
 	if t.patience>0:
 		pill(Rect2(41,y,254,36),INK,8)
 		text("等候时间剩余",55,y+24,15,MUTED,head)
@@ -334,15 +336,22 @@ func dispatch(g):
 		y+=53
 	for i in g.inbox.pending.size():
 		var other=g.inbox.pending[i]
+		var eta=clock_text(other.patience) if other.patience>0 else ("已开工" if other.packed() else "保留")
+		var paper=FREIGHT_SLIP if other.wholesale else COUNTER_SLIP
+		var tint=Color("ae3628") if other.patience>0 and other.patience<20 else INK
+		if packing:
+			var x=41+i*87
+			pill(Rect2(x,y,80,54),paper,7,true)
+			middle(("供货" if other.wholesale else "前台")+" %d"%other.qty,x+40,y+21,15,INK,head)
+			middle(eta,x+40,y+43,15,tint,mono)
+			continue
 		var active=g.can_swap()
 		var r=Rect2(41,y,254,46)
 		var hot=active and tap(r,"swap",i)
-		var paper=FREIGHT_SLIP if other.wholesale else COUNTER_SLIP
 		pill(r,paper.darkened(.10 if hot else (0.0 if active else .17)),7,true)
 		text("供货" if other.wholesale else "前台",53,y+29,16,INK,head)
 		text("%d 袋"%other.qty,101,y+29,16,INK,head)
-		var eta=clock_text(other.patience) if other.patience>0 else ("已开工" if other.packed() else "保留")
-		middle(eta,205,y+29,16,Color("ae3628") if other.patience>0 and other.patience<20 else INK,head)
+		middle(eta,205,y+29,16,tint,head)
 		if active and i==0:
 			pill(Rect2(254,y+10,27,26),INK,5)
 			middle("Q",267,y+29,15,PAPER,mono)
@@ -586,7 +595,7 @@ func _draw():
 		var width=head.get_string_size(g.notes[0],HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+52
 		pill(Rect2(720-width*0.5,y-30,width,46),INK,10,true)
 		middle(g.notes[0],720,y,18,HONEY,head)
-	var point=g.peeling or g.carrying
+	var point=g.peeling or g.carrying or g.roll.hit(g.cursor)
 	for b in hitboxes:
 		if b[0].has_point(g.cursor):point=true
 	if not g.menu and g.state==g.LABEL and tag_at(g.cursor)>=0:point=true
@@ -623,7 +632,7 @@ func shop(g):
 		collection(g)
 		return
 	var mode=["一级 · 手选标签，机器贴齐","已可贴齐   →   二级 · 自动选标并贴齐","二级 · 套袋后自动选标并贴齐"][g.levels[4]]
-	var details=["所有手动刀具每级增加 8% 切深","每级增加 %d%% 设备金"%g.Ticket.PACK_PERCENT,"调好厚度再启动，升级提高切片速度","切完后自动把袋子拉到底",mode]
+	var details=["所有手动刀具每级增加 8% 切深","每级增加 %d%% 设备金"%g.Ticket.PACK_PERCENT,"调好厚度再启动，升级提高切片速度","切完自动抽袋、撑开并套好",mode]
 	for i in 5:
 		var y=198+i*98
 		var cost=g.price(i)
