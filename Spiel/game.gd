@@ -6,10 +6,10 @@ const CUT_SECONDS=[0.,.42,.42,.23,.23]
 const LIFT_SECONDS=.18
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
 const TOOLS=["锯齿面包刀","木工手锯","钢架弓锯"]
-const GEAR_COST=[[],[0,150,550],[0,200,400,850]]
+const GEAR_COST=[[],[0,150,550],[0,200,400,850,1200]]
 const CUT_POWER=[1.0,1.39,1.9]
 var owned_tools=[true,false,false]
-var owned_boards=[true,false,false,false]
+var owned_boards=[true,false,false,false,false]
 var board_id=0
 var reward_sound=true
 const Ticket=preload("res://ticket.gd")
@@ -112,6 +112,7 @@ var sfx
 var cursor=Vector2.ZERO
 var testmode=false
 var saved_pieces=[]
+var mirror_bag:Node3D
 var shell_shadow
 
 
@@ -253,6 +254,7 @@ func can_swap():
 	return waiting and (state in [ORDER,ENTER] or (state==CUT and cutn==0 and progress==0 and not auto_cut()))
 
 func clear_loaf():
+	mirror_bag=null
 	if group:group.queue_free()
 	if shell_shadow:shell_shadow.queue_free()
 	group=null
@@ -361,6 +363,7 @@ func accept_letter():
 	save()
 
 func wait_for_item():
+	mirror_bag=null
 	bag_ready=false
 	dispenser.sync()
 	state=ORDER if ticket.number else IDLE
@@ -461,12 +464,13 @@ func restore():
 	var collection=data.get_value("bakery","collection",[])
 	if collection.size()==4:
 		owned_tools=collection[0];owned_boards=collection[1]
+		while owned_boards.size()<BOARDS.size():owned_boards.append(false)
 		board_id=collection[2];reward_sound=collection[3]
 	else:
 		# Older saves purchased hand saws sequentially through upgrade slot zero.
 		owned_tools=[true,levels[0]>=1,levels[0]>=2]
 		levels[0]=0
-		owned_boards=[true,false,false,false]
+		owned_boards=[true,false,false,false,false]
 		board_id=0
 	select_board(board_id)
 	ticket=Ticket.new()
@@ -494,7 +498,7 @@ func reset_game():
 	brush.reset()
 	supply=Supply.new();checkpoint=0.0;notice_age=0.0
 	supply.started=testmode
-	owned_tools=[true,false,false];owned_boards=[true,false,false,false]
+	owned_tools=[true,false,false];owned_boards=[true,false,false,false,false]
 	board_id=0;select_board(0);ui.category=0
 	levels=[0,0,0,0,0]
 	tool=0;labeling=false;next_odd=Ticket.FIRST_ODD;found=Ticket.discoveries()
@@ -837,7 +841,7 @@ func drop_tag(at,automatic=false):
 	for i in cutn:widths.append(pieces[i].b-pieces[i].a)
 	ticket.grade(type_id,widths,picked_tag,centered,automatic,levels[1])
 	ticket.patience=-1
-	money+=supply.accept(ticket)
+	money+=supply.accept(ticket,board_id==MIRROR and rng.randi_range(0,1)==1)
 	if not ticket.rejected:
 		if ticket.complete():orders+=1
 		if type_id>=4:
@@ -1063,6 +1067,21 @@ func _process(delta):
 		advance(step)
 		remaining-=step
 
+func mirror_motion():
+	# Share the meshes and keep the copy under the same handoff/cleanup node.
+	if not mirror_bag:
+		mirror_bag=group.duplicate()
+		group.add_child(mirror_bag)
+		mirror_bag.transform=Transform3D.IDENTITY
+		sfx.play("ding",1.48,-12)
+	var spread=smoothstep(.22,.91,stamped)
+	var spacing=span+.028*cutn+1.04
+	var offset=Vector3(spacing,0,1.62)*spread
+	group.position+=group.basis*(Vector3(.68,0,.12)*spread-offset*.5)
+	mirror_bag.position=offset+Vector3.UP*.43*sin(PI*spread)
+	mirror_bag.scale=Vector3.ONE*maxf(.001,spread)
+	if state==SEAL:shell_shadow.scale.x*=1.+.8*spread
+
 func advance(dt):
 	if menu==HOME:return
 	ui.queue_redraw()
@@ -1127,6 +1146,7 @@ func advance(dt):
 		group.rotation.y=0.23*smoothstep(0,0.50,phase)
 		feed_label(dt)
 	elif state==SEAL:
+		if ticket.mirrored:group.position=Vector3(start_x-.64,PIECE_H,0)
 		for i in MARK_AT.size():
 			if previous<MARK_AT[i] and phase>=MARK_AT[i]:
 				sfx.tally(i,ticket.marks[i])
@@ -1172,6 +1192,8 @@ func advance(dt):
 		group.rotation.z=tilt
 		shell_shadow.scale.z=1.0/(1.0+h*0.52)
 	set_pieces(dt)
+	if ticket.mirrored and state in [SEAL,MOVE] and stamped>.22:
+		mirror_motion()
 	sync_tool(dt)
 
 func can_rest():

@@ -268,7 +268,7 @@ func receipt_sheet(g):
 		var c=ok if grade==4 else fail
 		var scale_factor=1.0+0.29*(1.0-smoothstep(g.STAMP_AT,g.STAMP_AT+0.15,g.stamped))
 		text("%d / 4"%grade,19,262,18,c,mono)
-		text(g.euros(order.payout),15,290,21,ink,mono,73)
+		text(g.euros(order.payout*(2 if order.mirrored else 1)),15,290,21,ink,mono,73)
 		draw_set_transform_matrix(pose*Transform2D(-0.11,Vector2.ONE*scale_factor,0.0,Vector2(165,268)))
 		draw_rect(Rect2(-73,-24,146,48),c,false,3,true)
 		draw_rect(Rect2(-68,-19,136,38),c,false,1,true)
@@ -420,9 +420,14 @@ func header(g):
 		var label=localize("本单  ")+g.euros(g.ticket.payout)
 		if g.ticket.qty>1:
 			label=localize("本袋  ")+g.euros(g.ticket.payout)
+			if g.ticket.mirrored:label="2 × "+g.euros(g.ticket.payout)
 			if g.ticket.rejected:label=localize("这袋重做")
 			elif g.ticket.complete():label=(localize("待发货  ") if g.ticket.wholesale else localize("整单  "))+g.euros(g.ticket.value)
 		middle(label,1210,104,19,Color(PAPER,a),head)
+		if g.ticket.mirrored:
+			var y=194-14*smoothstep(g.STAMP_AT,.95,g.stamped)
+			pill(Rect2(612,y-32,216,48),Color("153646"),24,true)
+			middle(localize("魔镜")+"  ×2",720,y,22,HONEY,head,194)
 	audio_icon(Vector2(1321,61),HONEY if tap(Rect2(1296,34,52,55),"sound") else PAPER)
 	var c=HONEY if tap(Rect2(1354,34,50,54),"menu",1) else PAPER
 	for x in [1372,1383]:pill(Rect2(x,50,5,21),c,2)
@@ -848,16 +853,23 @@ func tool_collection(g):
 		gear_button(g,i,Rect2(x+22,671,244,52))
 
 func board_collection(g):
-	for i in 4:
+	for i in boards.size():
+		var special=i==g.MIRROR
 		var x=276+int(i%2)*452
-		var y=294+floori(i/2.0)*244
-		pill(Rect2(x,y,436,225),INK,14)
-		pill(Rect2(x+10,y+10,219,205),Color("304749") if i==g.board_id else Color("2a3b4b"),10)
-		text("0%d"%(i+1),x+27,y+45,18,MUTED,mono)
-		draw_texture_rect(boards[i],Rect2(x-7,y+44,244,139),false)
-		middle(localize(g.BOARDS[i]),x+334,y+73,21,PAPER,head,187)
-		middle([localize("浅色枫木"),localize("端纹胡桃木"),localize("双色树脂"),localize("金边深色岩板")][i],x+334,y+108,16,MUTED,null,185)
-		gear_button(g,i,Rect2(x+245,y+141,175,49))
+		var y=282+floori(i/2.0)*169
+		pill(Rect2(x,y,888 if special else 436,156),Color("153646") if special else INK,14)
+		pill(Rect2(x+10,y+10,219,136),Color("304749") if i==g.board_id else Color("2a3b4b"),10)
+		text("0%d"%(i+1),x+21,y+34,16,HONEY if special else MUTED,mono)
+		draw_texture_rect(boards[i],Rect2(x-7,y+6,244,139),false)
+		if special:
+			text(localize(g.BOARDS[i]),x+258,y+49,22,HONEY,head)
+			text(localize("同款面包还差至少 2 袋时"),x+258,y+85,17,PAPER,body,408)
+			text(localize("每装好一袋，有 50% 概率复制一袋"),x+258,y+113,17,PAPER,body,408)
+			gear_button(g,i,Rect2(x+697,y+54,175,48))
+		else:
+			middle(localize(g.BOARDS[i]),x+334,y+41,21,PAPER,head,187)
+			middle([localize("浅色枫木"),localize("端纹胡桃木"),localize("双色树脂"),localize("金边深色岩板")][i],x+334,y+70,16,MUTED,null,185)
+			gear_button(g,i,Rect2(x+245,y+91,175,48))
 
 func hit(at):
 	var g=game

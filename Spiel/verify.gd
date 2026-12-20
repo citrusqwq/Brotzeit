@@ -1063,6 +1063,82 @@ func slicer_test():
 	g.reset_game()
 	print("SLICER PASS: all speeds, guide lock, toggle, mid-cut upgrade, mixed widths and two perfect bags")
 
+func mirror_test():
+	g.reset_game()
+	g.sfx.muted=true
+	g.money=1200
+	if full:
+		g.owned_boards.pop_back()
+		g.save()
+		reload_progress()
+		assert(g.owned_boards.size()==5 and not g.owned_boards[g.MIRROR])
+	g.open_menu(3)
+	g.ui.category=2
+	await shot("mirror-shop")
+	if full:g.get_gear(2,g.MIRROR)
+	else:click(Vector2(1050,698))
+	assert(g.money==0 and g.board_id==g.MIRROR and g.boards[g.MIRROR].visible)
+	g.open_menu(0)
+	g.supply.shipped=16
+	g.ticket=g.new_ticket(false,3)
+	g.ticket.item=1
+	g.ticket.width=15
+	g.ticket.lines=[g.ticket.entry(1,15,2),g.ticket.entry(0,12,1)]
+	g.wait_for_item()
+	g.choose(1)
+	run(1.)
+	await shot("mirror-cut")
+	width_to(15)
+	cut_all()
+	g.prepare_bag()
+	g.pull(500)
+	run(.8)
+	g.pick_tag(1)
+	# Exercise the real seal path with a reproducible winning roll.
+	var next=g.rng.state
+	while g.rng.randi_range(0,1)==0:next=g.rng.state
+	g.rng.state=next
+	g.drop_tag(g.tag_center())
+	assert(g.ticket.mirrored and g.ticket.packed()==2 and g.money==0)
+	assert(g.ticket.value==120 and g.supply.perfect_bags==2)
+	run(1.05)
+	assert(is_instance_valid(g.mirror_bag) and g.mirror_bag.visible)
+	await shot("mirror")
+	if full:reload_progress()
+	else:run(1.4)
+	assert(g.board_id==g.MIRROR and g.ticket.row==1 and not g.ticket.mirrored)
+	assert(g.ticket.packed()==2 and not g.mirror_bag)
+	sample_order()
+	assert(g.supply.shipped==19 and g.supply.perfect_bags==3 and g.money==170)
+	assert(not g.ticket.mirrored and g.supply.retail_orders==1)
+	var flow=g.Supply.new()
+	var t=g.Ticket.new()
+	t.issue(16,99,[],g.rng,3,true)
+	t.grade(t.item,[t.width+1],t.item,true,false,0)
+	flow.accept(t,true)
+	assert(t.rejected and not t.mirrored and t.packed()==0)
+	t.retry()
+	t.grade(t.item,[t.width],t.item,true,false,0)
+	flow.accept(t,false)
+	assert(t.packed()==1 and not t.mirrored)
+	flow.accept(t,true)
+	assert(t.mirrored and t.packed()==3 and flow.ready.size()==1)
+	assert(flow.dispatch(t.number).value==3*t.payout)
+	flow.automatic=true
+	flow.level=1
+	t.issue(17,99,[],g.rng,10,true)
+	t.grade(t.item,[t.width],t.item,true,false,0)
+	flow.accept(t,true)
+	assert(flow.jobs.front().done==2 and t.value==10*t.payout)
+	flow.advance(99)
+	assert(flow.perfect_bags==13 and flow.dispatch(t.number).qty==10)
+	t.issue(18,99,[],g.rng,2,false,true)
+	t.grade(t.item,[t.width],t.item,true,false,0)
+	flow.accept(t,true)
+	assert(not t.mirrored and t.packed()==1 and t.lines[1].done==0)
+	g.reset_game()
+	print("MIRROR PASS: shop, mixed recipes, save, copy, miss, rejection and belt")
+
 func twin_test():
 	g.reset_game()
 	g.sfx.muted=true
@@ -1418,6 +1494,11 @@ func start(scene):
 		get_tree().quit()
 		return
 	unit_test()
+	if "--mirror" in OS.get_cmdline_user_args():
+		await mirror_test()
+		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
+		get_tree().quit()
+		return
 	if "--twin" in OS.get_cmdline_user_args():
 		await twin_test()
 		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
@@ -1777,10 +1858,10 @@ func start(scene):
 		await shot("equipped")
 		click(Vector2(1014,236))
 		await shot("boards")
-		click(Vector2(1050,457))
+		click(Vector2(1050,397))
 		await shot("walnut")
 		assert(g.board_id==1)
-		click(Vector2(610,700))
+		click(Vector2(610,566))
 	assert(g.tool==2 and g.board_id==2 and g.money==1445)
 	g.get_gear(2,0)
 	g.get_gear(2,2)
@@ -1798,7 +1879,7 @@ func start(scene):
 		g.tool=0;g.board_id=0;g.reward_sound=true;g.money=0
 		reload_progress()
 		assert(g.board_id==2 and g.tool==2 and not g.reward_sound and g.money==1445)
-		assert(g.owned_boards==[true,true,true,false] and g.owned_tools==[true,true,true])
+		assert(g.owned_boards==[true,true,true,false,false] and g.owned_tools==[true,true,true])
 	if g.ticket.needs_choice():g.choose(0)
 	run(2.1)
 	assert(g.state==g.CUT)
@@ -1829,7 +1910,7 @@ func start(scene):
 		reload_progress()
 		assert(g.money==60 and g.owned_tools==[true,true,true] and g.tool==2 and g.levels[0]==0 and g.board_id==0)
 	g.reset_game()
-	assert(g.owned_tools==[true,false,false] and g.owned_boards==[true,false,false,false] and g.board_id==0)
+	assert(g.owned_tools==[true,false,false] and g.owned_boards==[true,false,false,false,false] and g.board_id==0)
 	g.get_gear(1,2)
 	assert(g.money==0 and g.tool==0)
 	g.money=550
@@ -1854,6 +1935,7 @@ func start(scene):
 	await reel_test()
 	await slicer_test()
 	await twin_test()
+	await mirror_test()
 	await label_machine_test()
 	await pastry_test()
 	await brush_test()

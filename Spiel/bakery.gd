@@ -21,7 +21,8 @@ var dark
 var gold
 var inox
 var boards=[]
-const BOARDS=["枫木原板","胡桃木拼花","薄荷海岸","黑金岩板"]
+const MIRROR=4
+const BOARDS=["枫木原板","胡桃木拼花","薄荷海岸","黑金岩板","魔镜砧板"]
 var bark=[]
 var inside=[]
 var skin_img=[]
@@ -299,11 +300,45 @@ func rim(parent,material,inset,width,radius):
 	material.cull_mode=BaseMaterial3D.CULL_DISABLED
 	geo(parent,solid(groove,material),null)
 
+func create_mirror(parent):
+	# A bevelled glass inlay with window highlights, no second camera or reflection pass.
+	var glass=ShaderMaterial.new()
+	glass.shader=Shader.new()
+	glass.shader.code="""
+shader_type spatial;
+float glint(vec2 p) {
+	vec2 d=abs(p);
+	return 1.-smoothstep(.96,1.,sqrt(d.x*1.35)+sqrt(d.y));
+}
+void fragment() {
+	vec2 p=(UV-.5)*vec2(10.24,5.22);
+	float x=p.x+.63*p.y;
+	float shine=(1.-smoothstep(0.,.35,abs(x+3.45)))*.22;
+	shine+=(1.-smoothstep(.065,.10,abs(x+2.94)))*.26;
+	shine+=(1.-smoothstep(.1,1.5,abs(x-2.7)))*.28;
+	vec3 tint=mix(vec3(.047,.16,.22),vec3(.39,.66,.72),.5+.46*sin(x*1.18+p.y*.19));
+	vec2 q=abs(p)-vec2(4.59,2.1);
+	float stars=glint(q*3.1)+glint((q+vec2(.36,.14))*7.)+glint((q+vec2(.21,.41))*9.);
+	ALBEDO=mix(tint+shine,vec3(1.,.79,.35),stars);
+	EMISSION=vec3(.98,.85,.39)*stars*.68;
+	ROUGHNESS=.21;
+	METALLIC=.28;
+}
+"""
+	timber(parent,5.43,2.92,.34,.56,Vector3(0,-.02,0),mat("153646",.25,.36),.065)
+	timber(parent,5.12,2.61,.07,.29,Vector3.ZERO,glass,.042)
+	rim(parent,gold,.12,.028,.44)
+	rim(parent,gold,.26,.061,.32)
+	timber(parent,5.434,2.924,.044,.56,Vector3(0,-.23,0),gold,.009)
+
 func create_boards(wood):
 	# A common contact plane keeps slices, shadows and the motor aligned.
 	for i in BOARDS.size():
 		var parent=node(self)
 		boards.append(parent)
+		if i==MIRROR:
+			create_mirror(parent)
+			continue
 		var m=wood
 		if i:
 			m=surface(image_part(["walnut","mint","onyx"][i-1]),"ffffff",[0.34,0.24,0.12][i-1])

@@ -24,6 +24,7 @@ var labels:
 var marks=[]
 var caption=""
 var payout=0
+var mirrored=false
 
 static func odd_count():return BASE_CENTS.size()-UNLOCK.size()
 
@@ -43,6 +44,7 @@ func needs_choice():
 	return item>=0 and item<4 and bread_count()>1
 
 func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false):
+	mirrored=false
 	number=done+1
 	available=0
 	rejected=false
@@ -137,6 +139,7 @@ static func full_price(id,pack_level):
 	return roundi(BASE_CENTS[id]*(100+PACK_PERCENT*pack_level)/100.0)
 
 func retry():
+	mirrored=false
 	marks=[]
 	rejected=false
 	payout=0

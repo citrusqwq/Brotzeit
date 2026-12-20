@@ -79,19 +79,22 @@ func order_size(rng):
 func use_line(t):
 	return t.wholesale and level>0 and automatic
 
-func accept(t):
+func accept(t,mirror_hit=false):
 	if t.complete():return 0
 	if t.rejected:
 		returned_bags+=1
 		return 0
 	var perfect=t.marks.count(true)==4
-	if perfect:perfect_bags+=1
 	var part=t.lines[t.row]
-	part.done+=1
+	# Only this recipe can take a copy. The belt handles whatever is left.
+	t.mirrored=mirror_hit and part.qty-part.done>=2 and t.marks[0]
+	var bags=2 if t.mirrored else 1
+	if perfect:perfect_bags+=bags
+	part.done+=bags
 	part.auto=use_line(t) and part.done<part.qty
 	# Copies inherit this recipe's sample grade, just as they inherit its price.
 	if part.auto:part.perfect=perfect
-	t.value+=t.payout*(1+part.qty-part.done if part.auto else 1)
+	t.value+=t.payout*(bags+(part.qty-part.done if part.auto else 0))
 	if not t.complete():return 0
 	if not t.wholesale:
 		retail_orders+=1
