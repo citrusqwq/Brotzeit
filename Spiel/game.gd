@@ -108,9 +108,17 @@ func fit_window():
 	DisplayServer.window_set_position(usable.position+(usable.size-target)/2)
 	if testmode:print("DESKTOP ",usable," WINDOW ",DisplayServer.window_get_size()," MODE ",DisplayServer.window_get_mode())
 
+# Only downsample the 3D world on dense displays. Keep text and input at native resolution.
+func fit_render_scale():
+	var vp=get_viewport()
+	var pixels=vp.size.x*vp.size.y
+	if pixels>0:vp.scaling_3d_scale=clampf(sqrt(1728.*1080./pixels),.25,1.)
+
 func _ready():
 	testmode="--check" in OS.get_cmdline_user_args() or "--verify" in OS.get_cmdline_user_args()
 	fit_window()
+	get_viewport().size_changed.connect(fit_render_scale)
+	fit_render_scale()
 	create_space()
 	hatch=preload("res://hatch.gd").new()
 	add_child(hatch)
@@ -880,8 +888,31 @@ func sync_tool(dt):
 		knife.rotation.x=-0.018*sin(f*PI)
 		knife.rotation.z=-0.023*sin(f*TAU)
 
+var wake_time=1.0
+
+func frame_limit(focused):
+	if not focused:return 12
+	if wake_time>0:return 60
+	if menu==PUB and pub.stage in [pub.FLOWING,pub.SETTLING,pub.DRINKING]:return 60
+	if menu:return 24
+	if brush.held or brush.returning>0 or carrying or peeling or playing:return 60
+	if state in [ENTER,SEAL,MOVE] or (state!=IDLE and receipt_age<.85):return 60
+	if state==CUT and (auto_cut() or raised>0 or key_target!=0):return 60
+	if state==BAG and (robot or phase<.7):return 60
+	if state==LABEL and (phase<.6 or tag_flight>0):return 60
+	return 24
+
 func _process(delta):
-	if not testmode:advance(minf(delta,0.05))
+	if testmode:return
+	wake_time=maxf(0.,wake_time-delta)
+	var cap=frame_limit(get_window().has_focus())
+	if Engine.max_fps!=cap:Engine.max_fps=cap
+	# Keep production and arrivals on the same clock even at the background cap.
+	var remaining=minf(delta,.25)
+	while remaining>.000001:
+		var step=minf(remaining,.05)
+		advance(step)
+		remaining-=step
 
 func advance(dt):
 	ui.queue_redraw()
@@ -1046,6 +1077,7 @@ func flip_size():
 	else:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 func _input(e):
+	if e is InputEventMouse or e is InputEventKey:wake_time=1.0
 	if menu==PUB:
 		if e is InputEventKey and not e.echo:
 			if e.pressed and e.keycode in [KEY_ESCAPE,KEY_H]:open_menu(0)

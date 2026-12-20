@@ -957,6 +957,12 @@ func framing_test():
 		assert(left>82 and right<1358 and absf(left-(1440-right))<12 and bottom<892)
 
 func unit_test():
+	g.wake_time=0
+	assert(g.frame_limit(false)==12)
+	g.open_menu(1)
+	assert(g.frame_limit(true)==24)
+	g.open_menu(0)
+	assert(g.frame_limit(true)==60)
 	framing_test()
 	economy_test()
 	triple_test()
