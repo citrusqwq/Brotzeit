@@ -347,6 +347,15 @@ func dispatch(g):
 			middle("Q",267,y+29,15,PAPER,mono)
 		y+=52
 
+func order_counts(s,x,y,width):
+	var rows=2 if s.bulk_intro else 1
+	for i in rows:
+		var baseline=y+6+(i*26-13 if rows==2 else 0)
+		text("前台" if i==0 else "供货",x,baseline,16,MUTED,head)
+		var amount="%d 单"%(s.retail_orders if i==0 else s.batches)
+		var size=18 if amount.length()<=6 else 15
+		text(amount,x+width-head.get_string_size(amount,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x,baseline,size,HONEY,head)
+
 func header(g):
 	draw_texture_rect(topfade,Rect2(0,0,1440,208),false)
 	receipt(g)
@@ -372,8 +381,7 @@ func header(g):
 		if g.supply.ready.size() and g.supply.ready.front().id!=g.loading_id():
 			draw_circle(Vector2(991,34),9,INK)
 			draw_circle(Vector2(991,34),6,HONEY)
-	middle("已完成",1060,44,15,MUTED,head)
-	middle("%d 单"%g.supply.completed_orders(),1060,75,24,HONEY,head)
+	order_counts(g.supply,1004,59,114)
 	if g.notice_age>0:
 		pill(Rect2(854,96,330,42),Color("18594efa"),8)
 		middle(g.batch_notice,1019,123,17,PAPER,head)
@@ -874,10 +882,9 @@ func warehouse_panel(g):
 	line(Vector2(262,42),Vector2(262,76),Color("ffffff66"),1.5)
 	text("发货仓",289,71,27,PAPER,head)
 	text("V E R S A N D     /     A",54,111,15,HONEY,mono)
-	pill(Rect2(639,43,243,57),Color("142635e8"),9)
-	crate_icon(Vector2(673,72),HONEY)
-	text("供货已交付",702,78,17,MUTED,head)
-	middle("%d 单"%s.batches,834,79,20,PAPER,head)
+	pill(Rect2(665,32,217,76),Color("142635e8"),11)
+	crate_icon(Vector2(695,70),HONEY)
+	order_counts(s,730,70,134)
 	pill(Rect2(42,806,831,60),Color("0e1e2deb"),10)
 	text("A 区",65,844,19,HONEY,head)
 	text("每箱 %d 袋"%info.per,150,844,18,PAPER,head)

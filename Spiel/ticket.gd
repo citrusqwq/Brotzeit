@@ -2,7 +2,7 @@ extends RefCounted
 
 # Prices, payments and savings are integer euro cents.
 const BASE_CENTS=[50,60,70,80,100,120,110,135,145]
-const PACK_PERCENT=15
+const PACK_PERCENT=20
 const UNLOCK=[0,5,8,12]
 const FIRST_ODD=10
 const FIRST_WIDTHS=[12,14,10,16,11]

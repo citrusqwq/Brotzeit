@@ -123,7 +123,7 @@ func economy_test():
 					until_cutter.append(flow.shipped)
 					bought_at=flow.retail_orders
 				for variant in 2:
-					var price=base+[1600,g.PRICES[2][1]][variant]
+					var price=base+[800,g.PRICES[2][1]][variant]
 					if wallet<price and wallet+pay>=price:
 						upgrade_wait[variant].append(flow.retail_orders-bought_at)
 				wallet+=pay
@@ -983,15 +983,15 @@ func reel_test():
 func label_machine_test():
 	g.reset_game()
 	g.sfx.muted=true
-	g.money=3600
+	g.money=2800
 	g.buy(4)
-	assert(g.money==2400 and g.labeling and not g.auto_label())
+	assert(g.money==1800 and g.labeling and not g.auto_label())
 	run(2.)
 	while g.state==g.CUT:g.step_cut(true)
 	g.prepare_bag()
 	g.pull(500)
 	run(1.2)
-	assert(g.state==g.LABEL and g.price(4)==2400)
+	assert(g.state==g.LABEL and g.price(4)==1800)
 	g.open_menu(2)
 	await shot("upgrade-label")
 	g.buy(4)
@@ -1048,7 +1048,7 @@ func pastry_test():
 		assert(g.state==g.LABEL and g.ui.tag_at(label_at(id))==id)
 		await shot("cake%d-label"%id)
 		if id==g.STOLLEN:
-			g.money=3600
+			g.money=2800
 			g.buy(4)
 			g.buy(4)
 			run(.54)
@@ -1117,8 +1117,8 @@ func unit_test():
 	var full_pay=order.grade(0,[12,12,12],0,true,false,0)
 	assert(full_pay==50 and g.euros(full_pay)=="€0.50")
 	for tier in 4:
-		assert(order.grade(0,[12],0,true,false,tier)==[50,58,65,73][tier])
-		assert(order.grade(0,[12],0,true,true,tier)==[48,55,62,69][tier])
+		assert(order.grade(0,[12],0,true,false,tier)==[50,60,70,80][tier])
+		assert(order.grade(0,[12],0,true,true,tier)==[48,57,67,76][tier])
 	assert(g.euros(0)=="€0.00" and g.euros(1001)=="€10.01")
 	for n in 16:
 		var a=n&1!=0
@@ -1182,14 +1182,14 @@ func bag_test():
 	mouse(grip+Vector2(111,0),false)
 	run(.15)
 	assert(g.state==g.BAG and absf(g.drawn-111./480.)<.001)
-	g.money=750
+	g.money=600
 	g.buy(3)
 	run(.11)
 	assert(g.robot and not g.needs_bag() and g.drawn>.3)
 	run(1.)
 	assert(g.state==g.LABEL)
 	g.reset_game()
-	g.money=750
+	g.money=600
 	g.buy(3)
 	run(2.)
 	while g.state==g.CUT:g.step_cut(true)
@@ -1451,7 +1451,7 @@ func start(scene):
 	run(3.7)
 	g.money+=g.price(2) # Isolated fixture for automation checks.
 	g.buy(2)
-	assert(g.motor and not g.machine_running and g.price(2)==800)
+	assert(g.motor and not g.machine_running and g.price(2)==500)
 	for index in range(7,15):
 		next_counter(.75)
 		assert(g.ticket.number==index)
@@ -1640,13 +1640,13 @@ func start(scene):
 	var before_print=g.sfx.idx
 	run(0.55)
 	assert(g.sfx.idx==before_print)
-	g.money=1749
+	g.money=1149
 	g.buy(2)
 	g.buy(2)
-	assert(g.levels[2]==1 and g.money==799)
+	assert(g.levels[2]==1 and g.money==499)
 	g.money+=1
 	g.buy(2)
-	assert(g.levels[2]==2 and g.money==0 and g.price(2)==2600)
+	assert(g.levels[2]==2 and g.money==0 and g.price(2)==1600)
 	g.reset_game()
 	await bag_test()
 	await check_seeds()

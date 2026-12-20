@@ -1,7 +1,7 @@
 extends "res://bakery.gd"
 
 enum { CUT, BAG, LABEL, SEAL, MOVE, ENTER, ORDER, IDLE }
-const PRICES=[[100,280,600],[150,300,500],[950,800,2600],[750],[1200,2400]]
+const PRICES=[[100,280,600],[150,300,500],[650,500,1600],[600],[1000,1800]]
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
 const TOOLS=["锯齿面包刀","木工手锯","钢架弓锯"]
 const GEAR_COST=[[],[0,150,550],[0,200,400,850]]
