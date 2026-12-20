@@ -335,6 +335,7 @@ func sample_order(mistake=false):
 	assert(g.state==g.CUT)
 	width_to(g.ticket.width if not mistake else (12 if g.ticket.width!=12 else 14))
 	cut_all()
+	g.prepare_bag()
 	g.pull(500)
 	run(.8)
 	g.pick_tag(g.ticket.item)
@@ -823,6 +824,7 @@ func reel_test():
 	g.wait_for_item()
 	g.begin(g.ticket.item,false)
 	while g.state==g.CUT:g.step_cut(true)
+	g.prepare_bag()
 	g.pull(500)
 	run(.75)
 	assert(g.state==g.LABEL and g.dispenser.stock==[0,1,2,3])
@@ -867,6 +869,7 @@ func label_machine_test():
 	assert(g.money==2400 and g.labeling and not g.auto_label())
 	run(2.)
 	while g.state==g.CUT:g.step_cut(true)
+	g.prepare_bag()
 	g.pull(500)
 	run(1.2)
 	assert(g.state==g.LABEL and g.price(4)==2400)
@@ -920,6 +923,7 @@ func pastry_test():
 			reload_progress()
 			assert(g.type_id==id and g.cutn==3)
 		cut_all()
+		g.prepare_bag()
 		g.pull(500)
 		run(.75)
 		assert(g.state==g.LABEL and g.ui.tag_at(label_at(id))==id)
@@ -1007,44 +1011,29 @@ func unit_test():
 		if n!=15:assert(paid<full_pay)
 	print("PASS: unlock gates, tags, all 16 score combinations")
 
-func check_bag_clearance():
-	var roll=g.roll
-	var corner=roll.hem.global_position
-	assert(corner.x < -5.44 and absf(corner.y+.36)<.03)
-	assert(roll.hit(g.camera.unproject_position(corner)))
-	for i in 36:
-		g.drawn=i*.01
-		roll.sync()
-		var end=roll.hem.global_position
-		assert(end.x < -5.44 or end.y>.02)
-	g.drawn=0.
-	roll.sync()
-
 func bag_test():
 	g.reset_game()
 	g.sfx.muted=true
 	run(2.)
 	await shot("loaf")
 	cut_all()
-	check_bag_clearance()
-	var grip=g.roll.grip()
-	assert(g.roll.hit(grip) and not g.bagmesh.visible and g.drawn==0.)
+	var button=g.ui.BAG_BUTTON.get_center()
+	assert(g.needs_bag() and not g.bagmesh.visible and g.drawn==0.)
 	mouse(Vector2(752,478),true)
 	drag(Vector2(512,0))
 	mouse(Vector2(752,478),false)
 	run(.4)
 	assert(g.drawn==0. and not g.bagmesh.visible)
 	await shot("ready")
-	click(grip)
-	run(.14)
-	assert(g.drawn>0. and g.drawn<g.roll.FEED and g.bagmesh.visible)
-	await shot("pull")
+	click(button)
 	run(.45)
-	assert(is_equal_approx(g.drawn,g.roll.FEED) and not g.roll.prime)
+	assert(g.bag_ready and not g.needs_bag() and g.drawn==0. and g.bagmesh.visible)
+	assert(g.bagmesh.scale.y==1. and g.bagmesh.scale.z==1.)
 	await shot("primed")
 	if full:
 		reload_progress()
-		assert(is_equal_approx(g.drawn,g.roll.FEED) and g.bagmesh.visible)
+		assert(g.bag_ready and g.drawn==0. and g.bagmesh.visible)
+	var grip=Vector2(350,490)
 	mouse(grip,true)
 	drag(Vector2(180,0))
 	run(.16)
@@ -1065,16 +1054,19 @@ func bag_test():
 	g.begin(2,false)
 	cut_all()
 	await shot("busy")
-	var hem=g.camera.unproject_position(g.roll.hem.global_position)
-	mouse(hem,true)
+	click(button)
+	run(.35)
+	assert(g.bagmesh.visible and g.bagmesh.scale.z==1. and g.gather()==1.)
+	await shot("seed-bag")
+	mouse(grip,true)
 	drag(Vector2(111,0))
-	mouse(hem+Vector2(111,0),false)
+	mouse(grip+Vector2(111,0),false)
 	run(.15)
 	assert(g.state==g.BAG and absf(g.drawn-111./480.)<.001)
 	g.money=750
 	g.buy(3)
 	run(.11)
-	assert(g.roll.motor.visible and not g.roll.hit(grip) and g.drawn>.3)
+	assert(g.robot and not g.needs_bag() and g.drawn>.3)
 	run(1.)
 	assert(g.state==g.LABEL)
 	g.reset_game()
@@ -1103,7 +1095,7 @@ func bag_test():
 	g._input(key)
 	assert(g.state==g.LABEL and g.drawn==1.)
 	g.reset_game()
-	print("BAGS PASS: dispenser, wrong origin, click, resume, drag, mid-bag upgrade, automatic feed, short sleeve and keyboard")
+	print("BAGS PASS: prepare button, unprepared drag, resume, drag, mid-bag upgrade, automatic bag, short sleeve and keyboard")
 
 func start(scene):
 	g=scene
@@ -1188,6 +1180,7 @@ func start(scene):
 	assert(g.money==0 and g.ticket.payout==0)
 	if full:g.sfx.muted=true # fast-forward the remaining hundreds of simulated strokes
 	cut_all()
+	g.prepare_bag()
 	g.pull(250)
 	if full:
 		g.save()
@@ -1271,6 +1264,7 @@ func start(scene):
 				assert(g.pieces[1].b-g.pieces[1].a==13 and g.cutn==2)
 		cut_all()
 		assert(g.money==initial)
+		g.prepare_bag()
 		g.pull(510)
 		run(0.65)
 		if index==2:g.sfx.muted=false
@@ -1321,6 +1315,7 @@ func start(scene):
 	run(0.9)
 	width_to(g.ticket.width)
 	cut_all()
+	g.prepare_bag()
 	g.pull(500)
 	run(0.67)
 	if full:
@@ -1398,6 +1393,7 @@ func start(scene):
 			if full:g.sfx.muted=true
 		run(23.0)
 		assert(g.state==g.BAG and g.money==balance)
+		g.prepare_bag()
 		g.pull(500)
 		run(1)
 		assert(g.state==g.LABEL)

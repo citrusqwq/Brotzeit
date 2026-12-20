@@ -121,6 +121,7 @@ func button(r,label,key,arg=0,style=0,sz=18):
 	pill(r,bg.lightened(0.13) if hot else bg,9)
 	middle(label,r.get_center().x,r.get_center().y+sz*0.35,sz,INK if style==1 else PAPER,head)
 
+const BAG_BUTTON=Rect2(44,635,142,64)
 const LOOSE_TAG=Rect2(1192,359,200,140)
 
 func tag_at(at):
@@ -411,7 +412,7 @@ func header(g):
 func motion_track(g):
 	# A single, quiet stroke gauge. The slice count is shown in the header.
 	var cutting=g.state==g.CUT and not g.auto_cut() and (g.carrying or g.progress>0)
-	var bagging=g.state==g.BAG and not g.robot
+	var bagging=g.state==g.BAG and g.bag_ready and not g.robot
 	if not cutting and not bagging:return
 	var value=g.progress if cutting else g.drawn
 	var x=588.0
@@ -440,6 +441,11 @@ func footer(g):
 		middle("%d mm"%g.thickness,161,838,24,PAPER,small)
 		button(Rect2(222,806,52,48),"+","width",1,0,25)
 	else:text("%d mm"%g.thickness,48,834,22,HONEY,small)
+	if g.needs_bag():
+		var hot=BAG_BUTTON.has_point(g.cursor)
+		pill(BAG_BUTTON,HONEY if hot else ORANGE,12,true)
+		shop_icon(1,BAG_BUTTON.position+Vector2(35,32),INK)
+		middle("备袋",BAG_BUTTON.end.x-47,BAG_BUTTON.position.y+40,22,INK,head)
 	motion_track(g)
 	bread_drawer(g)
 	var affordable=g.can_afford_gear() or (g.inbox.cost()>0 and g.money>=g.inbox.cost())
@@ -595,7 +601,7 @@ func _draw():
 		var width=head.get_string_size(g.notes[0],HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+52
 		pill(Rect2(720-width*0.5,y-30,width,46),INK,10,true)
 		middle(g.notes[0],720,y,18,HONEY,head)
-	var point=g.peeling or g.carrying or g.roll.hit(g.cursor)
+	var point=g.peeling or g.carrying or (not g.menu and g.needs_bag() and BAG_BUTTON.has_point(g.cursor))
 	for b in hitboxes:
 		if b[0].has_point(g.cursor):point=true
 	if not g.menu and g.state==g.LABEL and tag_at(g.cursor)>=0:point=true
@@ -632,7 +638,7 @@ func shop(g):
 		collection(g)
 		return
 	var mode=["一级 · 手选标签，机器贴齐","已可贴齐   →   二级 · 自动选标并贴齐","二级 · 套袋后自动选标并贴齐"][g.levels[4]]
-	var details=["所有手动刀具每级增加 8% 切深","每级增加 %d%% 设备金"%g.Ticket.PACK_PERCENT,"调好厚度再启动，升级提高切片速度","切完自动抽袋、撑开并套好",mode]
+	var details=["所有手动刀具每级增加 8% 切深","每级增加 %d%% 设备金"%g.Ticket.PACK_PERCENT,"调好厚度再启动，升级提高切片速度","切完自动备袋并套好",mode]
 	for i in 5:
 		var y=198+i*98
 		var cost=g.price(i)
@@ -759,6 +765,9 @@ func board_collection(g):
 
 func hit(at):
 	var g=game
+	if not g.menu and g.needs_bag() and BAG_BUTTON.has_point(at):
+		g.prepare_bag()
+		return true
 	for b in hitboxes:
 		if not b[0].has_point(at):continue
 		var arg=b[2]
