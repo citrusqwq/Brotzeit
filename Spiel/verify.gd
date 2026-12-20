@@ -1063,6 +1063,80 @@ func slicer_test():
 	g.reset_game()
 	print("SLICER PASS: all speeds, guide lock, toggle, mid-cut upgrade, mixed widths and two perfect bags")
 
+func twin_test():
+	g.reset_game()
+	g.sfx.muted=true
+	g.money=3649
+	for i in 4:g.buy(2)
+	assert(g.levels[2]==3 and g.price(2)==1500 and g.money==1499)
+	g.money+=1
+	g.open_menu(2)
+	await shot("twin-price")
+	g.buy(2)
+	assert(g.levels[2]==4 and g.money==0 and g.price(2)<0)
+	g.open_menu(0)
+	g.supply.shipped=16
+	g.ticket=g.new_ticket(false,1)
+	g.ticket.item=1
+	g.ticket.width=15
+	g.ticket.lines=[g.ticket.entry(1,15,1)]
+	g.wait_for_item()
+	g.choose(1)
+	run(1.)
+	assert(g.pieces.size()==12 and g.paired_cut() and g.twin_wheel.visible)
+	assert(is_equal_approx(g.twin_wheel.position.x,15*g.U))
+	g.toggle(2)
+	assert(not g.paired_cut() and not g.machine_base.visible)
+	g.toggle(2)
+	await shot("twin-start")
+	if full:g.start_motor()
+	else:click_control("start")
+	run(.14)
+	assert(g.cutn==0 and g.pieces[0].right.visible and g.pieces[1].right.visible)
+	if full:
+		g.save()
+		reload_progress()
+		assert(g.auto_cut() and g.paired_cut() and g.progress>.5)
+	for i in 5:g.advance(1./60)
+	assert(g.cutn==2 and g.wheel.position.z>2.8)
+	await shot("twin-pair")
+	for i in 11:g.advance(1./60)
+	assert(g.cutn==2 and g.wheel.position.z>2.8)
+	for i in range(2,6):
+		for step in 14:g.advance(1./60)
+		assert(g.cutn==i*2)
+		if i==3:await shot("twin-pass")
+		for step in 11:g.advance(1./60)
+	assert(not g.paired_cut() and not g.twin_guard.visible and not g.twin_wheel.visible)
+	run(.25)
+	assert(g.state==g.BAG and g.cutn==11)
+	g.prepare_bag()
+	g.pull(500)
+	run(.8)
+	g.pick_tag(1)
+	g.drop_tag(g.tag_center())
+	assert(g.ticket.marks.count(true)==4 and g.orders==1)
+	g.reset_game()
+	g.levels[2]=4
+	g.motor=true
+	g.ticket.width=8
+	g.ticket.lines[0].width=8
+	g.wait_for_item()
+	run(2.)
+	assert(is_equal_approx(g.twin_wheel.position.x,8*g.U))
+	g.start_motor()
+	run(4.4)
+	assert(g.cutn==21 and g.state==g.BAG)
+	g.reset_game()
+	g.levels[2]=4
+	g.motor=true
+	run(2.)
+	g.start_motor()
+	run(2.85)
+	assert(g.cutn==14 and g.state==g.BAG and g.pieces.size()==15)
+	g.reset_game()
+	print("TWIN PASS: price, blade spacing, manual switch, resume, even and odd cuts")
+
 func label_machine_test():
 	g.reset_game()
 	g.sfx.muted=true
@@ -1344,6 +1418,11 @@ func start(scene):
 		get_tree().quit()
 		return
 	unit_test()
+	if "--twin" in OS.get_cmdline_user_args():
+		await twin_test()
+		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
+		get_tree().quit()
+		return
 	if "--bags" in OS.get_cmdline_user_args():
 		await bag_test()
 		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
@@ -1774,6 +1853,7 @@ func start(scene):
 	await arrivals_test()
 	await reel_test()
 	await slicer_test()
+	await twin_test()
 	await label_machine_test()
 	await pastry_test()
 	await brush_test()

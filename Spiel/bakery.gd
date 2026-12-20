@@ -32,6 +32,9 @@ var press
 var wheel
 var guard
 var slide_arm
+var twin_wheel
+var twin_guard
+var twin_trim
 var knife
 var outlines=[]
 var noise:FastNoiseLite
@@ -753,6 +756,24 @@ func create_motor():
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
 	guard=geo(press,solid(hood,m),null)
 	slide_arm=box(press,Vector3(0.13,0.12,1),Vector3(-0.19,1.66,0),dark)
+	# Two slim parallel discs and separate enamel guards on a common spindle.
+	twin_wheel=wheel.duplicate()
+	press.add_child(twin_wheel)
+	twin_wheel.scale.x=.65
+	twin_guard=guard.duplicate()
+	press.add_child(twin_guard)
+	twin_guard.scale.x=.48
+	var enamel=mat("ed8a24",.32,.16)
+	enamel.cull_mode=BaseMaterial3D.CULL_DISABLED
+	twin_guard.material_override=enamel
+	twin_trim=node(guard)
+	var band=geo(twin_trim,guard.mesh,enamel)
+	band.scale=Vector3(.51,1.008,1.008)
+	cylinder(twin_trim,.176,.38,Vector3(-.39,0,0),enamel,"x")
+	cylinder(twin_trim,.083,.08,Vector3(-.61,0,0),dark,"x",6)
+	twin_guard.hide()
+	twin_wheel.hide()
+	twin_trim.hide()
 	machine_base.visible=false
 
 func make_label(id):

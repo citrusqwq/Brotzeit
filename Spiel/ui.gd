@@ -393,7 +393,7 @@ func header(g):
 		for i in n:
 			var step=240.0/n
 			pill(Rect2(600+i*step,72,step-4,7),HONEY if i<done else Color("ffffff4a"),3)
-			if i==done and g.progress>0.02:pill(Rect2(600+i*step,72,(step-4)*g.progress,7),PAPER,2)
+			if (i==done or (i==done+1 and g.paired_cut())) and g.progress>0.02:pill(Rect2(600+i*step,72,(step-4)*g.progress,7),PAPER,2)
 		if g.ticket.needs_choice():
 			text(g.DE[g.type_id],323,62,21,PAPER,logo)
 	if g.supply.bulk_intro:
@@ -449,6 +449,7 @@ func motion_track(g):
 func footer(g):
 	draw_texture_rect(botfade,Rect2(0,696,1440,204),false)
 	var toolname=localize("自动切片机  Lv.%d")%g.levels[2] if g.motor else localize(g.TOOLS[g.tool])
+	if g.twin_motor():toolname=localize("双刀切片机  Lv.4")
 	text(toolname,48,787,22,PAPER,head,177)
 	if g.levels[2] and g.state in [g.ORDER,g.CUT,g.ENTER]:
 		button(Rect2(46,702,178,42),localize("换回手切    R") if g.motor else localize("换切片机    R"),"toggle",2,4,17)
@@ -696,12 +697,12 @@ func shop(g):
 		collection(g)
 		return
 	var mode=[localize("一级 · 手选标签，机器贴齐"),localize("已可贴齐   →   二级 · 自动选标并贴齐"),localize("二级 · 套袋后自动选标并贴齐")][g.levels[4]]
-	var slicer=[localize("一级 · 手动调厚，启动后自动切片"),localize("二级 · 按小票自动调厚，点启动即可"),localize("三级 · 保留自动调厚，进一步加快切片"),localize("三级 · 自动调厚，高速切片")][g.levels[2]]
+	var slicer=[localize("一级 · 手动调厚，启动后自动切片"),localize("二级 · 按小票自动调厚，点启动即可"),localize("三级 · 保留自动调厚，进一步加快切片"),localize("四级 · 双刀并排，一趟切两片"),localize("双刀自动调厚，最后一刀可单独切")][g.levels[2]]
 	var details=[localize("所有手动刀具每级增加 8% 切深"),localize("每级增加 %d%% 设备金")%g.Ticket.PACK_PERCENT,slicer,localize("切完自动备袋并套好"),mode]
 	for i in 5:
 		var y=198+i*98
 		var cost=g.price(i)
-		var title=localize(g.NAMES[i])
+		var title=localize("双刀切片机") if i==2 and g.levels[2]>=4 else localize(g.NAMES[i])
 		var at=Vector2(314,y+52)
 		pill(Rect2(280,y+19,68,68),INK,14)
 		if i<4:shop_icon(i,at,HONEY)

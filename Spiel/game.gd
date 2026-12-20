@@ -1,8 +1,8 @@
 extends "res://bakery.gd"
 
 enum { CUT, BAG, LABEL, SEAL, MOVE, ENTER, ORDER, IDLE }
-const PRICES=[[100,280,600],[150,300,500],[650,500,1000],[600],[600,600]]
-const CUT_SECONDS=[0.,.42,.42,.23]
+const PRICES=[[100,280,600],[150,300,500],[650,500,1000,1500],[600],[600,600]]
+const CUT_SECONDS=[0.,.42,.42,.23,.23]
 const LIFT_SECONDS=.18
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
 const TOOLS=["锯齿面包刀","木工手锯","钢架弓锯"]
@@ -679,7 +679,15 @@ func toggle(i):
 
 func auto_cut():return levels[2]>0 and motor and machine_running
 
-func blade_x():return start_x+pieces[clampi(cutn,0,pieces.size()-1)].b*U
+func twin_motor():
+	return motor and levels[2]>=4
+
+func paired_cut():
+	# Never cut the heel. Finish a partially sawn off-size slice on its own.
+	return twin_motor() and thickness==ticket.width and cutn+2<pieces.size()
+
+func blade_x(offset=0):
+	return start_x+pieces[cutn+offset].b*U
 
 func nudge(words):
 	notes=[words,1.9]
@@ -703,10 +711,21 @@ func prepare_bag():
 	save()
 
 func step_cut(quiet=false):
-	var x=blade_x()
-	lastx=x
+	var blades=2 if paired_cut() else 1
+	lastx=blade_x()
 	progress=0.0
 	raised=1.0
+	for i in blades:
+		if not quiet:spawn_crumbs(12,blade_x(),0.28)
+		separate_slice()
+	if not quiet and reward_sound:sfx.reward(cutn,auto_cut())
+	key_target=0.0
+	if cutn==pieces.size()-1:
+		go_bag()
+	else:match_ticket_width()
+	if not quiet:save()
+
+func separate_slice():
 	var old=pieces[cutn]
 	old.right.show()
 	old.fall=old.obj.rotation.z
@@ -716,14 +735,6 @@ func step_cut(quiet=false):
 	if type_id<4:
 		old.shell.set_instance_shader_parameter("cut_limits",Vector2(0 if old.a>0 else -5,(old.b-old.a)*U))
 		pieces[cutn].shell.set_instance_shader_parameter("cut_limits",Vector2(0,5))
-	if not quiet:
-		if reward_sound:sfx.reward(cutn,auto_cut())
-		spawn_crumbs(12,x,0.28)
-	key_target=0.0
-	if cutn==pieces.size()-1:
-		go_bag()
-	else:match_ticket_width()
-	if not quiet:save()
 
 func saw(travel):
 	if state!=CUT or raised>0.0 or motor:return
@@ -946,14 +957,15 @@ func set_pieces(dt,snap=false):
 	var next_angle=0.0
 	var lowest=0.0
 	var slide_gap=0.028*t
+	var last_blade=cutn+1 if paired_cut() else cutn
 	for i in range(pieces.size()-1,-1,-1):
 		var it=pieces[i]
 		var pos=it.a*U
 		var node3=it.obj
-		if i==cutn and state==CUT:
-			var depth=smoothstep(0.08,1.0,progress)
+		if state==CUT and i>=cutn and i<=cutn+1:
+			var depth=smoothstep(0.08,1.0,progress) if i<=last_blade else 0.
 			node3.rotation.z=depth*0.044
-			it.right.visible=depth>0.005
+			if i<pieces.size()-1:it.right.visible=depth>0.005
 		if i<cutn:
 			# A slice pivots about the lower crust. Its neighbour determines where it can lean.
 			var limit=1.525 if i==0 else 1.035*exp(-0.32*(i-1))+0.053
@@ -972,7 +984,7 @@ func set_pieces(dt,snap=false):
 			next_angle=angle
 			lowest=minf(lowest,pos-sin(angle)*cut_height(it.b))
 		else:
-			if i==cutn+1 and state==CUT:it.left.visible=progress>0.08
+			if state==CUT and i>cutn and i<=cutn+2:it.left.visible=i<=last_blade+1 and progress>0.08
 			next_angle=0.0
 		node3.position.x=pos
 		next=pos
@@ -1003,9 +1015,21 @@ func sync_tool(dt):
 	if motor:
 		press.position.x=x
 		if machine_running:wheel.rotation.x-=dt*13
-		var slider=lerpf(-2.87,2.87,f)*(1.0 if cutn%2==0 else -1.0)
+		# Alternate direction per carriage pass, including after a saved pair.
+		var pass_index=cutn>>1 if twin_motor() else cutn
+		var slider=lerpf(-2.87,2.87,f)*(1.0 if pass_index%2==0 else -1.0)
 		wheel.position=Vector3(0,1.708,slider)
 		guard.position=wheel.position
+		var paired=paired_cut()
+		twin_trim.visible=twin_motor()
+		twin_guard.visible=paired
+		twin_wheel.visible=paired
+		guard.scale.x=.48 if twin_motor() else 1.
+		wheel.scale.x=.65 if twin_motor() else 1.
+		if paired:
+			twin_wheel.rotation.x=wheel.rotation.x
+			twin_wheel.position=wheel.position+Vector3.RIGHT*(blade_x(1)-blade_x())
+			twin_guard.position=twin_wheel.position
 		slide_arm.position.z=(slider-2.08)*0.5
 		slide_arm.scale.z=absf(slider+2.08)+0.22
 	else:
@@ -1087,6 +1111,7 @@ func advance(dt):
 			if grain_clock<0:
 				grain_clock=0.085
 				spawn_crumbs(2,blade_x(),0.12)
+				if paired_cut():spawn_crumbs(2,blade_x(1),0.12)
 			if progress>=1:step_cut()
 		elif key_target!=0:
 			var dest=key_target
