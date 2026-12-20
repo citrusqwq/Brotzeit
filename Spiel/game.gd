@@ -21,6 +21,9 @@ var serial=0
 const WAREHOUSE=5
 const BRIEF=6
 const VICTORY=7
+const PUB=8
+var pub
+var pub_best=0
 var depot
 var intro_time=0.0
 const Supply=preload("res://supply.gd")
@@ -187,7 +190,7 @@ func next_ticket():
 	if story_due():
 		return new_ticket(true,supply.order_size(rng))
 	if waiting:return inbox.pending.pop_front()
-	if serial==0 or supply.shipped==1 or inbox.counter_in<=0:return counter_ticket()
+	if serial==0 or inbox.counter_in<=0:return counter_ticket()
 	return Ticket.new()
 
 func issue_ticket():
@@ -337,6 +340,7 @@ func save():
 	var cuts=[]
 	for i in cutn:cuts.append(pieces[i].b-pieces[i].a)
 	data.set_value("bakery","supply",supply.store())
+	data.set_value("bakery","pub_best",pub_best)
 	data.set_value("bakery","dispatch",[serial,ticket.store(),inbox.store()])
 	data.set_value("bakery","shop",[money,orders,levels,motor,robot,labeling,tool,thickness,sfx.muted,next_odd,found])
 	data.set_value("bakery","collection",[owned_tools,owned_boards,board_id,reward_sound])
@@ -356,6 +360,7 @@ func restore():
 	money=shop[0];orders=shop[1];levels=shop[2];motor=shop[3];robot=shop[4]
 	labeling=shop[5];tool=shop[6];thickness=shop[7];sfx.muted=shop[8]
 	next_odd=shop[9];found=shop[10]
+	pub_best=data.get_value("bakery","pub_best",0)
 	supply.restore(data.get_value("bakery","supply",{}),orders)
 	var dispatch=data.get_value("bakery","dispatch",[])
 	var collection=data.get_value("bakery","collection",[])
@@ -399,7 +404,10 @@ func reset_game():
 	peeling=false
 	money=0;orders=0;thickness=12
 	motor=false;robot=false;menu=0;carrying=false
-	inbox=Arrivals.new();serial=0
+	inbox=Arrivals.new();serial=0;pub_best=0
+	if pub:
+		pub.queue_free()
+		pub=null
 	if group:group.queue_free()
 	if shell_shadow:shell_shadow.queue_free()
 	for chip in shavings:chip.node.queue_free()
@@ -826,12 +834,15 @@ func advance(dt):
 	if not notes.is_empty():
 		notes[1]-=dt
 		if notes[1]<0:notes=[]
-	if menu in [0,WAREHOUSE]:produce(dt)
-	if menu in [0,WAREHOUSE]:tick_orders(dt)
+	if menu in [0,WAREHOUSE,PUB]:produce(dt)
+	if menu in [0,WAREHOUSE,PUB]:tick_orders(dt)
 	if menu:
 		intro_time+=dt
 		if menu in [WAREHOUSE,VICTORY]:depot.update(dt)
-		if menu!=WAREHOUSE or state not in [SEAL,MOVE]:return
+		if menu==PUB:
+			pub.update(dt)
+			if not auto_cut() and state not in [ORDER,BAG,LABEL]:return
+		elif menu!=WAREHOUSE or state not in [SEAL,MOVE]:return
 	if state==IDLE:return
 	# Start the printer on the first frame of the receipt slide.
 	if receipt_age==0.0 and dt>0.0:sfx.play("receipt",1.0,-7.0,true)
@@ -846,7 +857,7 @@ func advance(dt):
 
 	dust(dt)
 	if state==ORDER:
-		if not ticket.needs_choice() and phase>=1.0:
+		if menu!=PUB and not ticket.needs_choice() and phase>=1.0:
 			begin(ticket.item,true)
 			save()
 		return
@@ -924,7 +935,15 @@ func advance(dt):
 	set_pieces(dt)
 	sync_tool(dt)
 
+func can_rest():
+	return state==IDLE or (state==ORDER and serial>1) or (state==CUT and auto_cut()) or (state==BAG and robot)
+
 func open_menu(id):
+	if id==PUB and not can_rest():return
+	if pub:
+		pub.release()
+		pub.hide()
+	if depot:depot.hide()
 	if id==WAREHOUSE and not supply.bulk_intro:return
 	carrying=false
 	playing=false
@@ -932,7 +951,14 @@ func open_menu(id):
 	key_target=0
 	menu=id
 	intro_time=0.0
-	if id in [WAREHOUSE,VICTORY]:
+	if id==PUB:
+		if not pub:
+			pub=preload("res://taproom.gd").new()
+			add_child(pub)
+			pub.build(self)
+		pub.show()
+		pub.cam.current=true
+	elif id in [WAREHOUSE,VICTORY]:
 		if not depot:
 			depot=preload("res://warehouse.gd").new()
 			add_child(depot)
@@ -940,15 +966,14 @@ func open_menu(id):
 		depot.show()
 		depot.cam.current=true
 		depot.update(0)
-	elif depot:
-		depot.hide()
-		camera.current=true
+	else:camera.current=true
 	notes=[]
 	ui.hitboxes.clear()
 	ui.queue_redraw()
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if pub:pub.release()
 		carrying=false
 		playing=false
 		peeling=false
@@ -962,6 +987,17 @@ func flip_size():
 	else:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 func _input(e):
+	if menu==PUB:
+		if e is InputEventKey and not e.echo:
+			if e.pressed and e.keycode in [KEY_ESCAPE,KEY_H]:open_menu(0)
+			elif e.keycode==KEY_SPACE:
+				if e.pressed:pub.press()
+				else:pub.release()
+		if e is InputEventMouse:cursor=e.position
+		if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+			if not e.pressed:pub.release()
+			else:ui.hit(cursor)
+		return
 	if e is InputEventKey and not e.echo:
 		if menu in [BRIEF,VICTORY]:
 			if e.pressed and e.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:accept_letter()
@@ -981,6 +1017,7 @@ func _input(e):
 		elif not menu:
 			match e.keycode:
 				KEY_Q:swap_tickets()
+				KEY_H:open_menu(PUB)
 				KEY_R:
 					if state in [ORDER,CUT,ENTER]:toggle(2)
 				KEY_LEFT,KEY_MINUS:change_width(-1)

@@ -128,6 +128,41 @@ func preview_line(scene):
 	if ok:print("LINE PREVIEW PASS: two samples, eight automatic bags, counter restored, paid once")
 	get_tree().quit(0 if ok else 1)
 
+func preview_break(scene):
+	g=scene
+	g.set_process(false)
+	g.sfx.muted=true
+	full=DisplayServer.get_name()=="headless"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("out="):out=arg.substr(4)
+	var ok=await check_break()
+	if ok:print("BREAK PREVIEW PASS: idle, 3-bag customer after 12s, blue queue at 22s, switching, cancellation")
+	get_tree().quit(0 if ok else 1)
+
+func check_break():
+	assert(g.state==g.IDLE and g.supply.shipped==135 and not g.ticket.number)
+	run(1)
+	await shot("break-preview")
+	g.open_menu(g.PUB)
+	run(10)
+	assert(not g.ticket.number)
+	run(2)
+	assert(not g.ticket.wholesale and g.ticket.qty==3 and not g.waiting)
+	run(10)
+	assert(g.waiting.wholesale and g.inbox.pending.size()==1)
+	g.open_menu(0)
+	run(1)
+	await shot("break-pair")
+	if full:g.swap_tickets()
+	else:click(Vector2(162,504))
+	assert(g.ticket.wholesale and not g.waiting.wholesale)
+	run(.85)
+	await shot("break-freight")
+	g.waiting.patience=.1
+	run(.2)
+	assert(not g.waiting and g.ticket.wholesale)
+	return true
+
 func check_line():
 	assert(g.supply.batches==1 and g.supply.last.is_empty())
 	assert(g.ticket.wholesale and g.ticket.lines.size()==2 and g.ticket.qty==10)
@@ -273,6 +308,58 @@ func sample_order(mistake=false):
 
 func next_counter(extra=0.0):
 	if g.state==g.IDLE:run(g.inbox.counter_in+extra+.05)
+
+func taproom_test():
+	g.reset_game()
+	g.supply.shipped=46
+	g.orders=37
+	g.next_odd=9999
+	g.ticket=g.Ticket.new()
+	g.wait_for_item()
+	g.inbox.counter_in=2
+	run(.3)
+	await shot("break")
+	if full:g.open_menu(g.PUB)
+	else:click(Vector2(1330,738))
+	assert(g.menu==g.PUB and g.pub)
+	run(.1)
+	await shot("pour-empty")
+	if full:g.pub.press()
+	else:mouse(Vector2(684,827),true)
+	assert(g.pub.stage==g.pub.FLOWING)
+	g.pub.speed=.365
+	run(1.48)
+	await shot("pouring")
+	run(.65)
+	if full:g.pub.release()
+	else:mouse(Vector2(760,529),false)
+	run(1)
+	await shot("cheers")
+	assert(g.pub.score>=93 and g.pub_best==g.pub.score and not g.money)
+	assert(g.state==g.ORDER and g.menu==g.PUB)
+	var record=g.pub_best
+	g.pub.press()
+	run(4)
+	assert(g.pub.score==0 and g.pub_best==record)
+	g.open_menu(0)
+	assert(g.camera.current)
+	if full:
+		g.save()
+		g.pub_best=0
+		reload_progress()
+		assert(g.pub_best==record)
+	g.choose(g.ticket.item)
+	run(1)
+	g.levels[2]=3;g.motor=true;g.robot=true
+	g.start_motor()
+	g.open_menu(g.PUB)
+	run(16)
+	assert(g.state==g.LABEL and g.menu==g.PUB)
+	await shot("pour-ready")
+	g.open_menu(0)
+	g.reset_game()
+	assert(g.pub_best==0)
+	print("TAPROOM PASS: foam, overflow, score, arrivals, motor, return, reset")
 
 func arrivals_test():
 	g.reset_game()
@@ -566,6 +653,11 @@ func start(scene):
 	full="--verify" in OS.get_cmdline_user_args()
 	await get_tree().process_frame
 	unit_test()
+	if "--tap" in OS.get_cmdline_user_args():
+		await taproom_test()
+		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
+		get_tree().quit()
+		return
 	if "--supply" in OS.get_cmdline_user_args():
 		await supply_scene_test()
 		get_tree().quit()
@@ -654,6 +746,7 @@ func start(scene):
 	if full:
 		var balance=g.money
 		reload_progress()
+		next_counter()
 		assert(g.state==g.ORDER and g.orders==1 and g.money==balance)
 	else:
 		run(1.95)
@@ -667,6 +760,7 @@ func start(scene):
 		assert(g.sfx.idx==(first_voice+6)%g.sfx.voices.size())
 		await shot("empty-slot")
 		run(0.15)
+		next_counter()
 		assert(g.state==g.ORDER and g.ticket.number==2)
 		assert(g.sfx.idx==(first_voice+7)%g.sfx.voices.size())
 		await shot("next-ticket")
@@ -929,6 +1023,7 @@ func start(scene):
 	assert(g.sfx.idx==before_print)
 	await check_seeds()
 	await arrivals_test()
+	await taproom_test()
 	await supply_scene_test()
 	print("RECEIPT PASS: marks on beat, pause, perfect and partial stamps, next slip")
 	print("AUDIO PASS: new tickets, mute, 12 manual and 8 motor pitches, gap, reload, next order")

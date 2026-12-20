@@ -437,6 +437,16 @@ func footer(g):
 	var affordable=g.can_afford_gear() or (g.inbox.cost()>0 and g.money>=g.inbox.cost())
 	for i in g.levels.size():
 		if g.price(i)>0 and g.price(i)<=g.money:affordable=true
+	if g.can_rest():
+		var rest=Rect2(1178,713,216,54)
+		var hover=tap(rest,"menu",g.PUB)
+		pill(rest,Color("34676b") if hover else PANEL,10,true)
+		var at=Vector2(1220,740)
+		pill(Rect2(at+Vector2(-13,-12),Vector2(23,27)),HONEY,4)
+		draw_arc(at+Vector2(10,1),8,-PI*.5,PI*.5,14,HONEY,3,true)
+		for j in 3:draw_circle(at+Vector2(-9+j*8,-10),6,PAPER)
+		text("休息室",1250,747,20,PAPER,head)
+		middle("H",1358,747,17,MUTED,mono)
 	var hot=tap(Rect2(1178,784,216,70),"menu",2)
 	pill(Rect2(1178,784,216,70),HONEY if hot else ORANGE,12,true)
 	shop_icon(2,Vector2(1221,819),INK)
@@ -479,7 +489,9 @@ func _draw():
 	hitboxes.clear()
 	var g=game
 	if not g.ticket.number and g.state!=g.IDLE:return
-	if g.menu in [g.WAREHOUSE,g.VICTORY]:
+	if g.menu==g.PUB:
+		taproom(g)
+	elif g.menu in [g.WAREHOUSE,g.VICTORY]:
 		warehouse_panel(g)
 	elif g.menu==g.BRIEF:
 		brief(g)
@@ -670,6 +682,7 @@ func hit(at):
 			"mode":g.supply.automatic=not g.supply.automatic;g.save()
 			"swap":g.swap_tickets(arg)
 			"advertise":g.advertise()
+			"pour":g.pub.press()
 			"fullscreen":g.flip_size()
 			"sound":g.sfx.muted=not g.sfx.muted;g.save()
 			"width":g.change_width(arg)
@@ -820,3 +833,49 @@ func victory(g,x):
 	text("从一把面包刀，到整仓的面包。",x,675,21,PAPER,head)
 	text("已完成主线，工坊可以继续营业。",x,713,17,MUTED)
 	button(Rect2(x,760,380,68),"收好回单，继续营业","accept",0,1,21)
+
+func taproom(g):
+	var pub=g.pub
+	draw_texture_rect(topfade,Rect2(0,0,1440,208),false)
+	draw_texture_rect(botfade,Rect2(0,753,1440,147),false)
+	text("Brotzeit",54,87,46,PAPER,logo)
+	text("P A U S E N R A U M    /    0,0 %",56,124,15,HONEY,mono)
+	pill(Rect2(45,180,368,332),Color("0f202af4"),18,true)
+	text("无酒精小麦啤酒",76,239,29,PAPER,head)
+	text("让泡沫顶刚好碰到金线。",76,281,18,MUTED)
+	line(Vector2(76,306),Vector2(380,306),LOW,1)
+	var done=pub.stage==pub.SCORED
+	text("%d"%pub.score if done else "–",75,387,61,HONEY,small)
+	text("/ 100",195,380,21,MUTED,small)
+	text("最佳  %d"%g.pub_best,292,380,18,PAPER,head)
+	var message="松手后泡沫还会再涨一点。"
+	if done:message=pub.verdict
+	elif pub.stage==pub.FLOWING:message="稳住，泡沫要上来了……"
+	elif pub.stage==pub.SETTLING:message="等泡沫站稳。"
+	text(message,76,465,20,PAPER,head)
+	var marker=pub.cam.unproject_position(pub.to_global(Vector3(0,pub.BASE+pub.HEIGHT*pub.MARK,.63)))
+	line(Vector2(513,marker.y),Vector2(615,marker.y),HONEY,2)
+	draw_colored_polygon(PackedVector2Array([Vector2(615,marker.y-6),Vector2(625,marker.y),Vector2(615,marker.y+6)]),HONEY)
+	text("0,5 L",514,marker.y-12,16,PAPER,mono)
+	var action="按住接酒" if not done else "按住再来一杯"
+	if pub.stage==pub.FLOWING:action="松手停下"
+	if pub.stage==pub.SETTLING:action="等一下…"
+	tap(Rect2(555,0,330,814),"pour")
+	button(Rect2(560,814,320,62),action+"    空格","pour",0,1,22)
+	pill(Rect2(1030,48,360,195),PANEL,15,true)
+	text("后厨",1056,93,22,PAPER,head)
+	text("排队  %d 单"%g.inbox.pending.size(),1256,93,17,HONEY,head)
+	var current="下张小票约 %d 秒"%maxi(1,g.inbox.next_in(g.supply))
+	if g.state==g.ORDER:
+		current=("供货" if g.ticket.wholesale else "前台")+"  #%04d  ·  %d 袋"%[g.ticket.number,g.ticket.qty]
+		if g.ticket.patience>0:current+="    "+clock_text(g.ticket.patience)
+	if g.state==g.CUT and g.auto_cut():current="切片机正在工作   %d / %d"%[g.cutn,g.pieces.size()]
+	if g.state==g.BAG:current="正在套袋"
+	if g.state==g.LABEL:current="切好了，等你回去贴标签。"
+	text(current,1056,146,18,PAPER,head)
+	var job=g.supply.active()
+	var progress="生产线待机" if g.supply.level else "后厨休息室   ·   员工专用"
+	if not job.is_empty():progress="生产中    %d / %d 袋"%[job.done,job.qty]
+	if g.notice_age>0:progress=g.batch_notice
+	text(progress,1056,204,16,MUTED,head)
+	button(Rect2(1100,814,290,62),"回工作台    H","menu",0,0,21)
