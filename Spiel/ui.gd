@@ -210,6 +210,13 @@ func receipt_sheet(g):
 		draw_dashed_line(Vector2(16,dy),Vector2(239,dy),Color(faint,.65),1.4,5.0)
 	text(g.DE[order.item],16,94,23 if order.item==2 else 26,ink,logo)
 	text(g.CN[order.item],17,121,17,ink,head)
+	if order.patience>0:
+		var tint=fail if order.patience<=20 else accent
+		var clock=Vector2(168,114)
+		ring(clock,8,tint,1.8)
+		line(clock,clock+Vector2(0,-5),tint,1.8)
+		line(clock,clock+Vector2(4,2),tint,1.8)
+		middle(clock_text(order.patience),211,121,18,tint,mono)
 	text("切片厚度",17,152,16,faint,head)
 	if order.qty>1:
 		text("%d mm"%order.width,92,153,20,accent,mono)
@@ -327,11 +334,6 @@ func dispatch(g):
 			text(status,56,y+55,15,MUTED)
 			middle(g.euros(t.value),235,y+55,16,PAPER,small)
 			y+=80
-	if t.patience>0:
-		pill(Rect2(41,y,254,36),INK,8)
-		text("等候时间剩余",55,y+24,15,MUTED,head)
-		middle(clock_text(t.patience),245,y+25,17,HONEY if t.patience>20 else Color("ff8269"),mono)
-		y+=42
 	if t.wholesale and s.level>0:
 		button(Rect2(41,y,254,44),"生产线  ·  按样袋连做" if s.automatic else "工作台  ·  逐袋制作","mode",0,3 if s.automatic else 0,17)
 		y+=53

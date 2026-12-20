@@ -44,6 +44,13 @@ func click(p):
 	mouse(p,true)
 	mouse(p,false)
 
+func click_control(action):
+	for target in g.ui.hitboxes:
+		if target[1]==action:
+			click(target[0].get_center())
+			return
+	assert(false,"Missing control: "+action)
+
 func hover_at(at):
 	var e=InputEventMouseMotion.new()
 	e.position=at
@@ -160,7 +167,7 @@ func check_break():
 	run(1)
 	await shot("break-pair")
 	if full:g.swap_tickets()
-	else:click(Vector2(162,504))
+	else:click_control("swap")
 	assert(g.ticket.wholesale and not g.waiting.wholesale)
 	run(.85)
 	await shot("break-freight")
@@ -522,8 +529,11 @@ func arrivals_test():
 	assert(g.inbox.pending.size()==2 and g.waiting.number==next)
 	g.choose(g.ticket.item)
 	run(1)
+	assert(g.ticket.patience>0)
+	var queued_time=g.waiting.patience
 	g.saw(112)
-	assert(g.ticket.patience<0)
+	assert(g.ticket.patience<0 and g.waiting.patience==queued_time)
+	await shot("receipt-started")
 	g.tick_orders(200)
 	assert(g.state==g.CUT and g.ticket.qty==3 and not g.can_swap())
 	g.reset_game()
@@ -552,6 +562,24 @@ func arrivals_test():
 	g.ticket.patience=.1
 	run(.2)
 	assert(g.ticket.number==next)
+	g.reset_game()
+	g.supply.shipped=62
+	g.supply.bulk_intro=true
+	g.ticket=g.new_ticket(true,8)
+	g.ticket.lines=[g.ticket.entry(1,12,8)]
+	g.ticket.item=1
+	g.ticket.width=12
+	g.ticket.patience=20.
+	g.wait_for_item()
+	g.levels[2]=1
+	g.motor=true
+	g.choose(1)
+	run(1.)
+	assert(g.state==g.CUT and g.ticket.patience>0)
+	await shot("receipt-urgent")
+	g.start_motor()
+	assert(g.auto_cut() and g.ticket.patience<0)
+	await shot("receipt-motor")
 	g.reset_game()
 	print("ARRIVALS PASS: FIFO, capacity, abandoning, idle, clock, pause, upgrades, protected work")
 
@@ -629,7 +657,7 @@ func supply_scene_test():
 			if full:g.swap_tickets()
 			else:
 				await shot("one-of-five")
-				click(Vector2(162,472))
+				click_control("swap")
 			assert(not g.ticket.wholesale and g.waiting.packed()==1)
 			if full:reload_progress()
 			run(.7)
@@ -665,9 +693,9 @@ func supply_scene_test():
 	run(.85)
 	await shot("mixed")
 	if not full:
-		click(Vector2(156,504))
+		click_control("mode")
 		assert(not g.supply.automatic)
-		click(Vector2(156,504))
+		click_control("mode")
 		assert(g.supply.automatic)
 	sample_order()
 	run(3.7)
