@@ -362,26 +362,21 @@ func header(g):
 		if g.ticket.needs_choice():
 			text(g.DE[g.type_id],323,62,21,PAPER,logo)
 	if g.supply.bulk_intro:
-		var depot_area=Rect2(873,32,237,55)
+		var depot_area=Rect2(858,32,136,55)
 		var selected=tap(depot_area,"menu",g.WAREHOUSE)
 		pill(depot_area,Color("3b5366") if selected else Color("203447e6"),11)
-		crate_icon(Vector2(901,60),HONEY)
-		text("仓库",926,66,19,PAPER,head)
-		middle("%d 袋"%g.supply.shipped,1021,67,18,HONEY,head)
-		pill(Rect2(1072,46,26,27),Color("ffffff19"),5)
-		middle("W",1085,65,15,PAPER,small)
-	else:
-		text("前台已取",917,67,18,PAPER,head)
-		middle("%d 袋"%g.supply.shipped,1054,68,22,HONEY,head)
-	var job=g.supply.active()
-	if not job.is_empty():
-		pill(Rect2(873,93,237,36),INK,7)
-		var verb="送样中" if job.id==g.ticket.number else "生产中"
-		middle("%s     %d / %d 袋"%[verb,job.done,job.qty],991,115,16,PAPER,head)
-		pill(Rect2(876,124,231*float(job.done)/job.qty,4),HONEY,2)
+		crate_icon(Vector2(883,60),HONEY)
+		text("仓库",906,66,19,PAPER,head)
+		pill(Rect2(956,46,26,27),Color("ffffff19"),5)
+		middle("W",969,65,15,PAPER,small)
+		if g.supply.ready.size() and g.supply.ready.front().id!=g.loading_id():
+			draw_circle(Vector2(991,34),9,INK)
+			draw_circle(Vector2(991,34),6,HONEY)
+	middle("已完成",1060,44,15,MUTED,head)
+	middle("%d 单"%g.supply.completed_orders(),1060,75,24,HONEY,head)
 	if g.notice_age>0:
-		pill(Rect2(864,139,356,42),Color("18594efa"),8)
-		middle(g.batch_notice,1042,166,17,PAPER,head)
+		pill(Rect2(854,96,330,42),Color("18594efa"),8)
+		middle(g.batch_notice,1019,123,17,PAPER,head)
 	line(Vector2(1127,42),Vector2(1127,79),Color("ffffff56"),1)
 	var cash=g.euros(g.money)
 	middle("设备金",1210,44,15,MUTED,head)
@@ -392,7 +387,7 @@ func header(g):
 		if g.ticket.qty>1:
 			label="本袋  "+g.euros(g.ticket.payout)
 			if g.ticket.rejected:label="这袋重做"
-			elif g.ticket.complete():label=("待交付  " if g.ticket.packed()<g.ticket.qty else "整单  ")+g.euros(g.ticket.value)
+			elif g.ticket.complete():label=("待发货  " if g.ticket.wholesale else "整单  ")+g.euros(g.ticket.value)
 		middle(label,1210,104,19,Color(PAPER,a),head)
 	audio_icon(Vector2(1321,61),HONEY if tap(Rect2(1296,34,52,55),"sound") else PAPER)
 	var c=HONEY if tap(Rect2(1354,34,50,54),"menu",1) else PAPER
@@ -586,10 +581,11 @@ func _draw():
 			if g.menu in [1,4]:pause_panel(g)
 			else:shop(g)
 	if g.notes.size():
-		var y=770 if g.menu==g.WAREHOUSE else (809 if g.menu else 144)
+		var y=163 if g.menu==g.WAREHOUSE else (809 if g.menu else 144)
 		var width=head.get_string_size(g.notes[0],HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+52
-		pill(Rect2(720-width*0.5,y-30,width,46),INK,10,true)
-		middle(g.notes[0],720,y,18,HONEY,head)
+		var center=462 if g.menu==g.WAREHOUSE else 720
+		pill(Rect2(center-width*0.5,y-30,width,46),INK,10,true)
+		middle(g.notes[0],center,y,18,HONEY,head)
 	var point=g.peeling or g.carrying or (not g.menu and g.needs_bag() and BAG_BUTTON.has_point(g.cursor))
 	for b in hitboxes:
 		if b[0].has_point(g.cursor):point=true
@@ -601,7 +597,7 @@ func pause_panel(g):
 	middle("Brotzeit",720,252,52,HONEY,logo)
 	if g.menu==4:
 		middle("清空这次试玩进度？",720,344,26,PAPER,head)
-		middle("设备金、设备和图鉴都会重置。",720,395,18,MUTED)
+		middle("设备金、设备、图鉴和统计都会重置。",720,395,18,MUTED)
 		button(Rect2(518,477,404,58),"取消","menu",1,1,21)
 		button(Rect2(518,556,404,58),"确认重新开始","reset",0,2,20)
 		return
@@ -614,16 +610,19 @@ func pause_panel(g):
 	button(Rect2(518,634,404,54),"保存并退出","quit")
 
 func shop(g):
-	var catalog=g.menu==3
 	pill(Rect2(236,85,968,730),PANEL,20,true)
-	button(Rect2(275,120,143,54),"升级工坊","menu",2,4 if catalog else 1,20)
-	button(Rect2(426,120,143,54),"收藏图鉴","menu",3,1 if catalog else 4,20)
+	var tabs=[2,3,g.STATS]
+	for i in tabs.size():
+		button(Rect2(275+151*i,120,143,54),["升级工坊","收藏图鉴","经营统计"][i],"menu",tabs[i],1 if g.menu==tabs[i] else 4,20)
 	text("设备金",905,154,17,MUTED)
 	text(g.euros(g.money),969,157,27,HONEY,small)
 	var hot=tap(Rect2(1115,119,56,56),"menu",0)
 	cross(Vector2(1143,147),HONEY if hot else PAPER)
 	line(Vector2(275,199),Vector2(1165,199),LOW,1.4)
-	if catalog:
+	if g.menu==g.STATS:
+		statistics(g)
+		return
+	if g.menu==3:
 		collection(g)
 		return
 	var mode=["一级 · 手选标签，机器贴齐","已可贴齐   →   二级 · 自动选标并贴齐","二级 · 套袋后自动选标并贴齐"][g.levels[4]]
@@ -664,6 +663,38 @@ func shop(g):
 	if inbox.cost()>0:
 		button(Rect2(942,717,216,49),"宣传   "+g.euros(inbox.cost()),"advertise",0,1 if g.money>=inbox.cost() else 4,17)
 	else:middle("已满级",1050,750,18,MUTED,head)
+
+func statistics(g):
+	var s=g.supply
+	var waiting=s.waiting_bags(g.ticket,g.inbox.pending)
+	var made=s.shipped+waiting+s.returned_bags
+	var totals=[s.completed_orders(),made,s.shipped]
+	for i in 3:
+		var x=278+300*i
+		pill(Rect2(x,231,286,148),INK,13)
+		text(["已完成订单","已制作","已交付"][i],x+24,276,19,LIGHT,head)
+		var value=str(totals[i])
+		text(value,x+22,346,45,HONEY,small)
+		var w=small.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,45).x
+		text("单" if i==0 else "袋",x+34+w,345,18,MUTED,head)
+	var groups=[
+		[["前台已完成",s.retail_orders],["供货已交付",s.batches],["超时取消",s.cancelled_orders]],
+		[["满分",s.perfect_bags],["已装好，待交付",waiting],["退回重做",s.returned_bags]]
+	]
+	for i in 2:
+		var x=278+454*i
+		text(["订单明细","装袋明细"][i],x,449,23,PAPER,head)
+		for j in 3:
+			var row=groups[i][j]
+			var y=474+j*70
+			line(Vector2(x,y),Vector2(x+430,y),LOW,1.)
+			text(row[0],x+2,y+44,19,LIGHT,head)
+			var value="%d %s"%[row[1],"单" if i==0 else "袋"]
+			var w=head.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
+			text(value,x+428-w,y+45,21,HONEY if i==1 and j==0 else PAPER,head)
+	text("生产线按各品种的样袋评分，逐袋计入统计。",278,728,17,MUTED)
+	if s.partial_history:
+		text("旧存档的满分、退回和取消次数从更新后开始记录。",278,763,17,MUTED)
 
 func collection(g):
 	var seen=0
@@ -764,6 +795,7 @@ func hit(at):
 			"menu":g.open_menu(arg)
 			"accept":g.accept_letter()
 			"expand":g.expand_line()
+			"dispatch":g.dispatch_order(arg)
 			"mode":g.supply.automatic=not g.supply.automatic;g.save()
 			"swap":g.swap_tickets(arg)
 			"advertise":g.advertise()
@@ -786,7 +818,7 @@ func hit(at):
 		var id=tag_at(at)
 		if id>=0:g.pick_tag(id);return true
 	if g.menu:
-		if g.menu in [2,3] and not Rect2(236,85,968,730).has_point(at):g.open_menu(0)
+		if g.menu in [2,3,g.STATS] and not Rect2(236,85,968,730).has_point(at):g.open_menu(0)
 		return true
 	return false
 
@@ -821,7 +853,7 @@ func brief(g):
 	elif big:
 		lines=["“上次的面包很受欢迎，还是每家十袋。”","“对了，这次是全部一百家门店。”","总部附了一页收货地址。还有九页。"]
 	else:
-		lines=["街角的超市想试卖咱家的面包。","妈妈已经替你答应了。","后面的储藏室腾出来了，先给他们装五袋。"]
+		lines=["街角的超市想试卖咱家的面包。","妈妈已经替你答应了。","先装五袋，再去仓库叫车发货。"]
 	for i in 3:
 		text(lines[i],438,y+231+i*53,23,red if i==1 else print_color,head if i==1 else g.font)
 	text("第一袋满分，存下 €0.50 设备金" if first else ("100 家门店   ×   10 袋   =   1,000 袋" if big else "Q 切换小票    ·    W 进仓库"),438,y+454,17,print_color,head)
@@ -844,8 +876,8 @@ func warehouse_panel(g):
 	text("V E R S A N D     /     A",54,111,15,HONEY,mono)
 	pill(Rect2(639,43,243,57),Color("142635e8"),9)
 	crate_icon(Vector2(673,72),HONEY)
-	text("累计交付",702,78,17,MUTED,head)
-	middle("%d 袋"%s.shipped,825,79,20,PAPER,head)
+	text("累计供货",702,78,17,MUTED,head)
+	middle("%d 袋"%s.freight,825,79,20,PAPER,head)
 	pill(Rect2(42,806,831,60),Color("0e1e2deb"),10)
 	text("A 区",65,844,19,HONEY,head)
 	text("每箱 %d 袋"%info.per,150,844,18,PAPER,head)
@@ -857,16 +889,26 @@ func warehouse_panel(g):
 	if winning:
 		victory(g,x)
 		return
-	text(info.title,x,106,28,PAPER,head)
+	text(info.title if s.ready.is_empty() else "待发货",x,106,28,PAPER,head)
 	if tap(Rect2(1317,65,58,58),"menu",0):gold_color=ORANGE
 	else:gold_color=PAPER
 	cross(Vector2(1346,94),gold_color)
-	text("100 家门店   ·   每店 10 袋" if info.goal==s.LARGE else "本架装箱记录   ·   前台取货另计",x,152,16,MUTED)
-	text("%d"%info.count,x,217,48,HONEY,small)
-	var offset=small.get_string_size(str(info.count),HORIZONTAL_ALIGNMENT_LEFT,-1,48).x
-	text("/  %d 袋"%info.goal,x+offset+15,215,22,PAPER,head)
-	pill(Rect2(x,242,380,10),LOW,5)
-	if info.count>0:pill(Rect2(x,242,380*info.count/float(info.goal),10),HONEY,5)
+	if s.ready.is_empty():
+		text("100 家门店   ·   每店 10 袋" if info.goal==s.LARGE else "仓内存货   ·   仅供货订单",x,152,16,MUTED)
+		text("%d"%info.count,x,217,48,HONEY,small)
+		var offset=small.get_string_size(str(info.count),HORIZONTAL_ALIGNMENT_LEFT,-1,48).x
+		text("/  %d 袋"%info.goal,x+offset+15,215,22,PAPER,head)
+		pill(Rect2(x,242,380,10),LOW,5)
+		if info.count>0:pill(Rect2(x,242,380*info.count/float(info.goal),10),HONEY,5)
+	else:
+		for i in s.ready.size():
+			var batch=s.ready[i]
+			var y=126+i*52
+			text("#%04d"%batch.id,x,y+28,17,PAPER,mono)
+			text("%d 袋"%batch.qty,x+73,y+28,16,LIGHT,head)
+			text(g.euros(batch.value),x+148,y+28,17,HONEY,small)
+			if batch.id==g.loading_id():middle("装箱中",x+315,y+28,17,MUTED)
+			else:button(Rect2(x+250,y,130,42),"叫车发货","dispatch",batch.id,1,18)
 	line(Vector2(x,288),Vector2(x+380,288),LOW,1)
 	var active=not job.is_empty()
 	text("自动生产线  Lv.%d"%s.level if s.level else "手工装箱",x,338,23,PAPER,head)
@@ -882,7 +924,12 @@ func warehouse_panel(g):
 	elif pending:
 		text("供货单   #%04d"%pending.number,x+17,400,19,PAPER,head)
 		text("%d / %d 袋"%[pending.packed(),pending.qty],x+17,445,23,HONEY,head)
-		text("每款各做一袋，剩余交给生产线" if s.use_line(pending) else "逐袋装箱，整单交付后结算",x+17,490,18,MUTED)
+		text("每款各做一袋，剩余交给生产线" if s.use_line(pending) else "逐袋装箱，备齐后叫车发货",x+17,490,18,MUTED)
+	elif s.ready.size():
+		var count=0
+		for batch in s.ready:count+=batch.qty
+		middle("已备齐   %d 单   ·   %d 袋"%[s.ready.size(),count],1169,435,22,green,head)
+		middle("叫车发货后结算设备金",1169,476,17,MUTED)
 	elif not s.last.is_empty():
 		middle("已交付   #%04d   ·   %d 袋"%[s.last.id,s.last.qty],1169,438,21,PAPER,head)
 		middle("设备金   "+g.euros(s.last.value),1169,478,16,MUTED)

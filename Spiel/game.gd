@@ -22,6 +22,7 @@ const WAREHOUSE=5
 const BRIEF=6
 const VICTORY=7
 const PUB=8
+const STATS=9
 var pub
 var pub_best=0
 var pub_drinks=0
@@ -239,6 +240,7 @@ func tick_orders(dt):
 		ticket=Ticket.new()
 		wait_for_item()
 		changed=true
+	supply.cancelled_orders+=gone.size()
 	for old in gone:
 		if old.wholesale:inbox.defer_freight(rng)
 		nudge(("门店" if old.wholesale else "顾客")+"取消了 #%04d"%old.number)
@@ -737,8 +739,8 @@ func drop_tag(at,automatic=false):
 	for i in cutn:widths.append(pieces[i].b-pieces[i].a)
 	ticket.grade(type_id,widths,picked_tag,centered,automatic,levels[1])
 	ticket.patience=-1
+	money+=supply.accept(ticket)
 	if not ticket.rejected:
-		money+=supply.accept(ticket)
 		if ticket.complete():orders+=1
 		if type_id>=4:
 			found[type_id-4]+=1
@@ -765,25 +767,37 @@ func expand_line():
 	sfx.play("ding",1.14,-7)
 	save()
 
+func loading_id():
+	return ticket.number if state in [SEAL,MOVE] else -1
+
+func notify_pickup(id):
+	batch_notice="#%04d 已备齐，去仓库叫车发货"%id
+	notice_age=4.
+	sfx.play("ding",1.0,-10,true)
+
+func dispatch_order(id):
+	if menu!=WAREHOUSE or id==loading_id():return
+	var job=supply.dispatch(id)
+	if job.is_empty():return
+	money+=job.value
+	notice_age=0.
+	ui.hitboxes.clear()
+	depot.update(0)
+	if supply.status==Supply.SIGNED:
+		open_menu(VICTORY)
+		sfx.play("perfect",1.,-5,true)
+	else:
+		nudge("#%04d 已发货   +%s"%[id,euros(job.value)])
+		sfx.play("ding",1.16,-7,true)
+	save()
+
 func produce(dt):
 	notice_age=maxf(0.0,notice_age-dt)
 	if supply.jobs.is_empty():return
-	var loading_id=ticket.number if state in [SEAL,MOVE] else -1
-	var closed=supply.advance(dt,loading_id)
-	for job in closed:
-		var pay=job.value
-		money+=pay
-		batch_notice="#%04d  ·  %d 袋已交付    %s"%[job.id,job.qty,euros(pay)]
-		notice_age=3.0
-	if not closed.is_empty():
-		if supply.status==Supply.SIGNED:
-			open_menu(VICTORY)
-			sfx.play("perfect",1.0,-5,true)
-		else:
-			sfx.play("ding",1.0,-10,true)
-			if state==IDLE and story_due():issue_ticket()
+	var finished=supply.advance(dt,loading_id())
+	if not finished.is_empty():notify_pickup(finished.back().id)
 	checkpoint+=dt
-	if checkpoint>=4.0 or not closed.is_empty():
+	if checkpoint>=4.0 or not finished.is_empty():
 		checkpoint=0.0
 		save()
 
@@ -1005,14 +1019,12 @@ func advance(dt):
 		hatch.pass_bag(self,t)
 		shell_shadow.scale.z=1.0-t
 		if phase>=MOVE_TIME:
-			# Standalone scenarios can start after a shipment with no receipt history.
-			var first_freight=supply.batches==1 and supply.last.get("id",-1)==ticket.number
-			var to_depot=ticket.wholesale and ticket.complete() and (ticket.qty==Supply.LARGE or first_freight)
+			if ticket.wholesale and ticket.complete() and ticket.packed()==ticket.qty:
+				notify_pickup(ticket.number)
 			# Leave MOVE before releasing the animation's two nodes.
 			state=ORDER
 			clear_loaf()
 			issue_ticket()
-			if to_depot and menu==0:open_menu(WAREHOUSE)
 			return
 	elif state==ENTER:
 		if previous<0.15 and phase>=0.15:sfx.fall(type_id)

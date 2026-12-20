@@ -10,10 +10,15 @@ const LANES=[0,1,2,4,8]
 const COST=[3500,6500,12500,24000]
 enum { NOT_STARTED, RUNNING, SIGNED, ARCHIVED }
 
+var perfect_bags=0
+var returned_bags=0
+var cancelled_orders=0
+var partial_history=false
 var retail_orders=0
 var shipped=0
 var freight=0
 var jobs=[]
+var ready=[]
 var level=0
 var automatic=false
 var credit=0.0
@@ -23,6 +28,21 @@ var last={}
 var contract={}
 var bulk_intro=false
 var started=false
+
+func completed_orders():
+	# Sampled orders are still open until the belt delivers the entire job.
+	return retail_orders+batches
+
+func waiting_bags(current,queue):
+	# A complete ticket may still be on screen after it has moved into jobs or shipped.
+	var total=0 if current.complete() else current.packed()
+	for slip in queue:
+		total+=slip.packed()
+	for job in jobs:
+		total+=job.done
+	for job in ready:
+		total+=job.qty
+	return total
 
 func rate():
 	return LANES[level]
@@ -42,12 +62,12 @@ func first_supply_due():
 	return not bulk_intro and retail_orders>=RETAIL_GOAL
 
 func invitation_ready():
-	return status==NOT_STARTED and bulk_intro and level==COST.size() and batches>=FREIGHT_GOAL and jobs.is_empty()
+	return status==NOT_STARTED and bulk_intro and level==COST.size() and batches>=FREIGHT_GOAL and jobs.is_empty() and ready.is_empty()
 
 func can_receive_freight():
-	if not bulk_intro or status in [RUNNING,SIGNED] or jobs.size()>=3:return false
+	if not bulk_intro or status in [RUNNING,SIGNED] or jobs.size()+ready.size()>=3:return false
 	# Stop filling the queue when its deliveries will complete the final goal.
-	return status==ARCHIVED or level<COST.size() or batches+jobs.size()<FREIGHT_GOAL
+	return status==ARCHIVED or level<COST.size() or batches+jobs.size()+ready.size()<FREIGHT_GOAL
 
 func order_size(rng):
 	if first_supply_due():return 5
@@ -60,10 +80,17 @@ func use_line(t):
 	return t.wholesale and level>0 and automatic
 
 func accept(t):
-	if t.rejected or t.complete():return 0
+	if t.complete():return 0
+	if t.rejected:
+		returned_bags+=1
+		return 0
+	var perfect=t.marks.count(true)==4
+	if perfect:perfect_bags+=1
 	var part=t.lines[t.row]
 	part.done+=1
 	part.auto=use_line(t) and part.done<part.qty
+	# Copies inherit this recipe's sample grade, just as they inherit its price.
+	if part.auto:part.perfect=perfect
 	t.value+=t.payout*(1+part.qty-part.done if part.auto else 1)
 	if not t.complete():return 0
 	if not t.wholesale:
@@ -76,8 +103,8 @@ func accept(t):
 		status=RUNNING
 		contract=job
 	if job.done==job.qty:
-		close_job(job)
-		return job.value
+		ready.append(job)
+		return 0
 	set_recipe(job)
 	jobs.append(job)
 	return 0
@@ -90,6 +117,15 @@ func set_recipe(job):
 			return part
 	return {}
 
+# Only an explicit warehouse pickup completes a wholesale order.
+func dispatch(id):
+	for i in ready.size():
+		if ready[i].id==id:
+			var job=ready.pop_at(i)
+			close_job(job)
+			return job
+	return {}
+
 func close_job(job):
 	shipped+=job.qty
 	freight+=job.qty
@@ -100,8 +136,8 @@ func close_job(job):
 		contract=job
 
 func advance(seconds,loading_id=-1):
-	var closed=[]
-	if jobs.is_empty() or jobs[0].id==loading_id:return closed
+	var finished=[]
+	if jobs.is_empty() or jobs[0].id==loading_id:return finished
 	credit+=maxf(0.0,seconds)*rate()
 	while credit>=1.0 and jobs.size():
 		var job=jobs[0]
@@ -112,34 +148,41 @@ func advance(seconds,loading_id=-1):
 		var n=mini(floori(credit),part.qty-part.done)
 		part.done+=n
 		job.done+=n
+		if part.get("perfect",false):perfect_bags+=n
 		credit-=n
 		if job.done==job.qty:
 			jobs.pop_front()
-			close_job(job)
-			closed.append(job)
+			ready.append(job)
+			finished.append(job)
 		elif part.done==part.qty:set_recipe(job)
 	if jobs.is_empty():credit=0.0
-	return closed
+	return finished
 
 func store():
-	return {"retail_orders":retail_orders,"shipped":shipped,"freight":freight,"jobs":jobs,"level":level,"automatic":automatic,
+	return {"perfect_bags":perfect_bags,"returned_bags":returned_bags,"cancelled_orders":cancelled_orders,
+		"partial_history":partial_history,"retail_orders":retail_orders,"shipped":shipped,"freight":freight,"jobs":jobs,"ready":ready,"level":level,"automatic":automatic,
 		"credit":credit,"batches":batches,"status":status,"last":last,"contract":contract,
 		"bulk_intro":bulk_intro,"started":started}
 
 func restore(data,old_count):
+	perfect_bags=data.get("perfect_bags",0)
+	returned_bags=data.get("returned_bags",0)
+	cancelled_orders=data.get("cancelled_orders",0)
+	partial_history=data.get("partial_history",not data.has("perfect_bags"))
 	shipped=data.get("shipped",old_count)
 	freight=data.get("freight",0)
 	jobs=data.get("jobs",[])
+	ready=data.get("ready",[])
 	level=data.get("level",0)
 	automatic=data.get("automatic",level>0)
 	credit=data.get("credit",0.0)
 	batches=data.get("batches",0)
 	# Older saves count all finished tickets, including those handed to the belt.
-	retail_orders=data.get("retail_orders",maxi(0,old_count-batches-jobs.size()))
+	retail_orders=data.get("retail_orders",maxi(0,old_count-batches-jobs.size()-ready.size()))
 	status=data.get("status",NOT_STARTED)
 	last=data.get("last",{})
 	contract=data.get("contract",{})
-	if status==RUNNING:contract=active()
+	if status==RUNNING:contract=ready.front() if ready.size() else active()
 	bulk_intro=data.get("bulk_intro",false)
 	started=data.get("started",old_count>0)
 
@@ -148,10 +191,9 @@ func rack_info(pending):
 		return {"title":"总部专单","count":contract.done,"per":50,"goal":LARGE}
 	if pending and pending.qty==LARGE:
 		return {"title":"总部专单","count":pending.packed(),"per":50,"goal":LARGE}
-	var total=freight
+	var total=0
+	for job in ready:total+=job.qty
 	for job in jobs:total+=job.done
 	if pending:total+=pending.packed()
 	var per=5 if total<=100 else 20
-	if per==20:total-=100
-	var cap=20*per
-	return {"title":"门店供货","count":1+(total-1)%cap if total else 0,"per":per,"goal":cap}
+	return {"title":"门店供货","count":total,"per":per,"goal":20*per}
