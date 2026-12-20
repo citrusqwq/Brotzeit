@@ -77,7 +77,8 @@ var carrying=false
 var menu=0
 var cutn=0
 var drag_z=0.0
-var shavings=[]
+var shavings=[] # airborne only
+var crumbs
 var progress=0.0
 var drawn=0.0
 var bag_ready=false
@@ -124,6 +125,9 @@ func _ready():
 	get_viewport().size_changed.connect(fit_render_scale)
 	fit_render_scale()
 	create_space()
+	crumbs=preload("res://crumbs.gd").new()
+	add_child(crumbs)
+	crumbs.build(self)
 	hatch=preload("res://hatch.gd").new()
 	add_child(hatch)
 	hatch.build(self)
@@ -362,6 +366,7 @@ func save():
 	var cuts=[]
 	for i in cutn:cuts.append(pieces[i].b-pieces[i].a)
 	data.set_value("bakery","supply",supply.store())
+	data.set_value("bakery","crumbs",crumbs.mass)
 	data.set_value("bakery","pub_best",pub_best)
 	data.set_value("bakery","pub_drinks",pub_drinks)
 	data.set_value("bakery","serving",pub.snapshot() if pub else pub_serving)
@@ -390,6 +395,7 @@ func restore():
 	pub_serving=data.get_value("bakery","serving",{})
 	if pub:pub.restore_serving(pub_serving)
 	supply.restore(data.get_value("bakery","supply",{}),orders)
+	clear_crumbs(data.get_value("bakery","crumbs",null))
 	var dispatch=data.get_value("bakery","dispatch",[])
 	var collection=data.get_value("bakery","collection",[])
 	if collection.size()==4:
@@ -440,8 +446,8 @@ func reset_game():
 		pub=null
 	if group:group.queue_free()
 	if shell_shadow:shell_shadow.queue_free()
-	for chip in shavings:chip.node.queue_free()
-	shavings.clear();notes.clear()
+	clear_crumbs()
+	notes.clear()
 	ticket=Ticket.new()
 	issue_ticket()
 
@@ -811,18 +817,24 @@ func spawn_crumbs(count,x,y):
 		if type_id==STOLLEN:
 			size*=.56
 			if i%4==0:tint=1
-		var m=box(self,Vector3(size*1.6,size,size*0.88),pos,matter[tint])
-		m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.rotation=Vector3(rng.randf(),rng.randf(),rng.randf())*3
+		var spin=Vector3(rng.randf(),rng.randf(),rng.randf())*3
 		var v=Vector3(rng.randf_range(-1.6,0.6),rng.randf_range(0.22,1.8),side*rng.randf_range(0.45,2.28))
-		shavings.append({"node":m,"v":v,"t":0.0,"r":size,"sleep":false,"falling":false})
-	while shavings.size()>260:shavings.pop_front().node.queue_free()
+		flying_crumb(pos,size,tint,spin,v)
+
+func flying_crumb(pos,size,tint,spin,v,falling=false):
+	var m=box(self,Vector3(size*1.6,size,size*0.88),pos,matter[tint])
+	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.rotation=spin
+	shavings.append({"node":m,"v":v,"r":size,"tint":tint,"falling":falling})
+
+func clear_crumbs(saved=null):
+	for chip in shavings:chip.node.queue_free()
+	shavings.clear()
+	crumbs.restore(saved)
 
 func dust(dt):
 	for i in range(shavings.size()-1,-1,-1):
 		var a=shavings[i]
-		if a.sleep:continue
-		a.t+=dt
 		a.v.y-=12.5*dt
 		var o=a.node
 		o.position+=a.v*dt
@@ -836,7 +848,11 @@ func dust(dt):
 		if o.position.y<a.r:
 			o.position.y=a.r
 			a.v*=Vector3(0.58,-0.31,0.58)
-			if a.v.y<0.29:a.sleep=true
+			if a.v.y<0.29:
+				crumbs.settle(o.position,a.r,a.tint)
+				o.queue_free()
+				shavings.remove_at(i)
+				continue
 		if abs(o.position.z)>2.7:o.position.z=sign(o.position.z)*2.7;a.v.z*=-0.42
 
 func gather():

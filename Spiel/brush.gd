@@ -2,7 +2,7 @@ extends Node3D
 # A bench brush. The origin is at the centre of the bristle tips.
 const HOME=Vector3(6.98,-.356,-.66)
 const YAW=-.57
-const BOARD=Vector2(5.42,2.88)
+
 var g
 var held=false
 var returning=0.
@@ -101,14 +101,9 @@ func drag(at):
 	var b=Vector2(clampf(target.x,-6.,6.),clampf(target.z,-3.48,3.48))
 	var length=a.distance_to(b)
 	if length<.008:return
-	# Small steps keep a fast mouse stroke from skipping crumbs.
-	var steps=ceili(length/.19)
-	var delta=(b-a)/steps
-	for i in steps:
-		a+=delta
-		if absf(a.x)<6. and absf(a.y)<3.42:
-			push_crumbs(a,delta)
-			stroke+=delta.length()
+	var delta=b-a
+	g.crumbs.sweep(a,b)
+	stroke+=length
 	if stroke>.22 and cooldown<=0:
 		g.sfx.play("sweep",clampf(.91+stroke*.10,.94,1.18),-12)
 		stroke=0.
@@ -120,25 +115,11 @@ func drag(at):
 	contact.position=Vector3(b.x,.005,b.y)
 	contact.visible=absf(b.x)<5.22 and absf(b.y)<2.78
 
-func push_crumbs(center,step):
-	for chip in g.shavings:
-		if not chip.sleep:continue
-		var node=chip.node
-		var offset=Vector2(node.position.x,node.position.z)-center
-		if (offset/Vector2(.87,.41)).length_squared()>1.:continue
-		var d=step+step.orthogonal()*(chip.r-.02)*4.
-		node.position+=Vector3(d.x,0,d.y)
-		node.rotation.x+=d.y*5
-		node.rotation.z-=d.x*5
-		if absf(node.position.x)>BOARD.x or absf(node.position.z)>BOARD.y:
-			chip.sleep=false
-			chip.falling=true
-			chip.v=Vector3(step.x,.0,step.y).normalized()*1.28+Vector3.UP*.5
-
 func release():
 	if not held:return
 	held=false
 	contact.hide()
+	if not shadow.visible:g.save()
 	bristles.rotation.z=0.
 	if shadow.visible:
 		reset()

@@ -875,10 +875,27 @@ func brush_test():
 	click(handle)
 	assert(not g.brush.held and not g.carrying)
 	run(4.)
-	assert(g.state==g.IDLE and g.shavings.size()>45)
-	var count=g.shavings.size()
+	assert(g.state==g.IDLE and g.crumbs.count()>45 and g.shavings.is_empty())
 	var balance=g.money
 	await shot("crumbs")
+	var first=g.crumbs.mass.duplicate()
+	for j in 8:
+		for i in 16:
+			g.spawn_crumbs(16,-2.8+i*.35,.28)
+			for k in 21:g.dust(1./60)
+		for k in 60:g.dust(1./60)
+		await get_tree().process_frame
+	var count=g.crumbs.count()
+	assert(count>260 and g.shavings.is_empty())
+	for i in first.size():assert((first[i]&15)<=(g.crumbs.mass[i]&15))
+	var accumulated=g.crumbs.mass.duplicate()
+	if full:
+		g.save()
+		g.clear_crumbs()
+		reload_progress()
+	run(3.)
+	assert(g.crumbs.mass==accumulated and g.crumbs.count()==count)
+	await shot("crumbs-piled")
 	mouse(handle,true)
 	assert(g.brush.held)
 	drag_brush(2.4,-2.55)
@@ -887,7 +904,7 @@ func brush_test():
 	await shot("sweeping")
 	drag_brush(-5.95,-2.55)
 	run(.5)
-	assert(g.shavings.size()<count)
+	assert(g.crumbs.count()<count)
 	for z in [-2.4,-1.85,-1.3,-.75,-.2,.35,.9,1.45,2.,2.55,2.78]:
 		drag_brush(5.96,z)
 		drag_brush(-5.96,z)
@@ -896,7 +913,11 @@ func brush_test():
 	run(.6)
 	assert(g.money==balance and g.orders==1)
 	assert(not g.brush.held and g.brush.position.is_equal_approx(g.brush.HOME))
-	assert(g.shavings.size()<count*.05)
+	assert(g.crumbs.count()<count*.05 and g.shavings.is_empty())
+	if full:
+		var cleaned=g.crumbs.mass.duplicate()
+		reload_progress()
+		assert(g.crumbs.mass==cleaned)
 	await shot("brushed")
 	mouse(handle,true)
 	g.inbox.counter_in=.04
@@ -908,8 +929,8 @@ func brush_test():
 	run(1.)
 	assert(g.state==g.CUT)
 	g.reset_game()
-	assert(g.shavings.is_empty())
-	print("BRUSH PASS: crumbs survive handoff, fast sweeps, return, new order, pause and reset")
+	assert(g.shavings.is_empty() and not g.crumbs.count())
+	print("BRUSH PASS: persistent piles beyond 260, fast sweeps, return, new order, pause and reset")
 
 func reel_test():
 	g.reset_game()
@@ -1219,6 +1240,7 @@ func start(scene):
 		return
 	if "--brush" in OS.get_cmdline_user_args():
 		await brush_test()
+		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 		get_tree().quit()
 		return
 	if "--tap" in OS.get_cmdline_user_args():
