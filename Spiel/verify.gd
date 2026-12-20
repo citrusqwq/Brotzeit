@@ -271,6 +271,80 @@ func sample_order(mistake=false):
 	g.drop_tag(g.tag_center())
 	assert(g.state==g.SEAL)
 
+func next_counter(extra=0.0):
+	if g.state==g.IDLE:run(g.inbox.counter_in+extra+.05)
+
+func arrivals_test():
+	g.reset_game()
+	g.orders=48
+	g.supply.shipped=62
+	g.next_odd=9999
+	g.ticket=g.new_ticket(false,3)
+	g.ticket.lines=[g.ticket.entry(2,12,1),g.ticket.entry(1,11,1),g.ticket.entry(0,14,1)]
+	g.ticket.item=2
+	g.ticket.width=12
+	g.ticket.shuffle_labels()
+	g.wait_for_item()
+	g.inbox.counter_in=.8
+	run(1)
+	assert(g.inbox.pending.size()==1)
+	var next=g.waiting.number
+	g.tick_orders(g.inbox.counter_in+.01)
+	assert(g.inbox.pending.size()==2)
+	g.tick_orders(g.inbox.counter_in+.01)
+	assert(g.inbox.pending.size()==3)
+	await shot("triple")
+	g.inbox.pending[1].patience=.35
+	g.open_menu(2)
+	g.money=450
+	var before=g.inbox.counter_in
+	run(1)
+	assert(g.inbox.pending.size()==3 and g.inbox.counter_in==before)
+	if full:g.advertise()
+	else:
+		await shot("advertise")
+		click(Vector2(1020,742))
+	assert(g.inbox.level==1 and g.inbox.counter_in<before and g.money==0)
+	g.open_menu(0)
+	if full:
+		g.save()
+		reload_progress()
+		assert(g.inbox.level==1 and g.inbox.pending.size()==3)
+	run(.5)
+	assert(g.inbox.pending.size()==2 and g.waiting.number==next)
+	g.choose(g.ticket.item)
+	run(1)
+	g.saw(112)
+	assert(g.ticket.patience<0)
+	g.tick_orders(200)
+	assert(g.state==g.CUT and g.ticket.qty==3 and not g.can_swap())
+	g.reset_game()
+	g.orders=34
+	g.supply.shipped=40
+	g.next_odd=9999
+	g.ticket=g.counter_ticket()
+	g.wait_for_item()
+	g.ticket.patience=.1
+	g.inbox.counter_in=18
+	run(.2)
+	assert(g.state==g.IDLE and not g.ticket.number and g.money==0 and g.supply.shipped==40)
+	if full:
+		g.save()
+		reload_progress()
+		assert(g.state==g.IDLE and g.inbox.counter_in>17)
+	run(2.5)
+	await shot("idle")
+	next_counter()
+	assert(g.state==g.ORDER and g.ticket.number)
+	g.inbox.counter_in=.2
+	run(.3)
+	next=g.waiting.number
+	g.ticket.patience=.1
+	run(.2)
+	assert(g.ticket.number==next)
+	g.reset_game()
+	print("ARRIVALS PASS: FIFO, capacity, abandoning, idle, clock, pause, upgrades, protected work")
+
 func supply_scene_test():
 	g.supply.started=false
 	g.show_pending()
@@ -310,9 +384,10 @@ func supply_scene_test():
 	assert(g.ticket.qty==1)
 	sample_order()
 	run(3.7)
-	assert(g.menu==g.BRIEF and g.supply.shipped==100 and g.ticket.qty==5 and g.waiting)
+	assert(g.menu==g.BRIEF and g.supply.shipped==100 and g.ticket.qty==5 and not g.waiting)
 	await shot("first-bulk")
 	g.accept_letter()
+	g.inbox.counter_in=8.0
 	run(.9)
 	await shot("sample")
 	var balance=g.money
@@ -357,15 +432,21 @@ func supply_scene_test():
 	else:click(Vector2(1148,623))
 	assert(g.money==saved-6500 and g.supply.level==1)
 	g.open_menu(0)
-	assert(not g.ticket.wholesale and g.waiting.qty==10)
+	assert(not g.ticket.wholesale and not g.pending_delivery())
+	g.inbox.pending.clear()
+	g.inbox.freight_in=2.0
+	g.inbox.counter_in=24
+	g.ticket.patience=75
+	run(2.1)
+	assert(g.waiting.qty==10)
 	g.swap_tickets()
 	assert(g.ticket.lines.size()==2)
 	run(.85)
 	await shot("mixed")
 	if not full:
-		click(Vector2(156,462))
+		click(Vector2(156,504))
 		assert(not g.supply.automatic)
-		click(Vector2(156,462))
+		click(Vector2(156,504))
 		assert(g.supply.automatic)
 	sample_order()
 	run(3.7)
@@ -392,7 +473,7 @@ func supply_scene_test():
 	assert(g.supply.shipped==355 and g.money==balance+expected)
 	g.open_menu(0)
 	g.supply.shipped=499
-	g.waiting=null
+	g.inbox.pending.clear()
 	g.ticket=g.new_ticket(false,1)
 	g.wait_for_item()
 	sample_order()
@@ -408,6 +489,7 @@ func supply_scene_test():
 	run(3.7)
 	assert(g.supply.status==g.Supply.RUNNING and g.menu==g.WAREHOUSE)
 	assert(g.supply.contract.done<3 and not g.ticket.wholesale)
+	next_counter()
 	g.produce(328.0)
 	g.depot.update(.3)
 	await shot("big-line")
@@ -430,7 +512,7 @@ func supply_scene_test():
 	assert(g.menu==g.VICTORY and g.money==balance+expected and g.supply.shipped==delivered+1000)
 	await shot("signed")
 	g.accept_letter()
-	assert(g.supply.status==g.Supply.ARCHIVED and g.waiting)
+	assert(g.supply.status==g.Supply.ARCHIVED and g.inbox.freight_in>0)
 	g.produce(999.0)
 	assert(g.money==balance+expected)
 	# Two identical counter bags share one ticket even after the ending.
@@ -639,6 +721,7 @@ func start(scene):
 			if full:g.sfx.muted=true
 		else:run(1.0)
 		run(2.5)
+		next_counter()
 		await get_tree().process_frame
 	assert(g.orders==5 and g.state==g.ORDER and g.ticket.item==1)
 	if full:reload_progress()
@@ -678,6 +761,7 @@ func start(scene):
 	g.buy(2)
 	assert(g.motor and not g.machine_running)
 	for index in range(7,15):
+		next_counter(.75)
 		assert(g.ticket.number==index)
 		if g.ticket.item<4:
 			assert(g.state==g.ORDER)
@@ -757,6 +841,7 @@ func start(scene):
 		if index in [8,9,11]:await shot("result%d"%index)
 		run(3.7)
 		await get_tree().process_frame
+	next_counter()
 	assert(g.orders==14)
 	g.money=2695
 	g.buy(0)
@@ -843,6 +928,7 @@ func start(scene):
 	run(0.55)
 	assert(g.sfx.idx==before_print)
 	await check_seeds()
+	await arrivals_test()
 	await supply_scene_test()
 	print("RECEIPT PASS: marks on beat, pause, perfect and partial stamps, next slip")
 	print("AUDIO PASS: new tickets, mute, 12 manual and 8 motor pitches, gap, reload, next order")

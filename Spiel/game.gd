@@ -1,6 +1,6 @@
 extends "res://bakery.gd"
 
-enum { CUT, BAG, LABEL, SEAL, MOVE, ENTER, ORDER }
+enum { CUT, BAG, LABEL, SEAL, MOVE, ENTER, ORDER, IDLE }
 const PRICES=[[100,280,600],[150,300,500],[950,1600,2600],[750],[1200]]
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
 const TOOLS=["锯齿面包刀","木工手锯","钢架弓锯"]
@@ -13,7 +13,10 @@ var reward_sound=true
 const Ticket=preload("res://ticket.gd")
 const NEED=Ticket.UNLOCK
 var ticket=Ticket.new()
-var waiting
+const Arrivals=preload("res://arrivals.gd")
+var inbox=Arrivals.new()
+var waiting:
+	get:return inbox.pending.front() if inbox.pending.size() else null
 var serial=0
 const WAREHOUSE=5
 const BRIEF=6
@@ -131,47 +134,61 @@ func new_ticket(delivery,qty):
 		mixed=qty!=Supply.LARGE and supply.bulk_intro and (supply.batches==1 or rng.randf()<0.58)
 	else:
 		mixed=orders==14 or rng.randf()<0.55
-	slip.issue(serial-1,next_odd,found,rng,qty,delivery,mixed)
+	# Receipt IDs can skip when somebody cancels. Unlocks depend on deliveries.
+	var count=supply.shipped
+	var odd=orders>=next_odd and ticket.item<4
+	for other in inbox.pending:
+		if other.item>=4:odd=false
+	slip.issue(count,count if odd else count+1,found,rng,qty,delivery,mixed)
+	slip.available=slip.bread_count()
+	slip.number=serial
 	if delivery:
 		slip.letter=qty==Supply.LARGE or not supply.bulk_intro
 		supply.bulk_intro=true
+		if not slip.letter:slip.patience=180.0
+	elif supply.shipped>=14:slip.patience=105.0
 	return slip
 
-func counter_ticket():
-	return new_ticket(false,supply.retail_size(orders,next_odd,rng))
+func counter_ticket(max_qty=3):
+	var qty=supply.retail_size(orders,next_odd,rng)
+	inbox.defer_counter(rng)
+	return new_ticket(false,mini(max_qty,qty))
 
 func pending_delivery():
 	if ticket.wholesale and not ticket.complete():return ticket
-	return waiting if waiting and waiting.wholesale else null
+	for slip in inbox.pending:
+		if slip.wholesale:return slip
+	return null
 
 func can_swap():
 	return waiting and (state in [ORDER,ENTER] or (state==CUT and cutn==0 and progress==0 and not auto_cut()))
 
-func exchange():
-	var previous=ticket
-	ticket=waiting
-	waiting=previous
-
-func swap_tickets():
-	if not can_swap():return
+func clear_loaf():
 	if group:group.queue_free()
 	if shell_shadow:shell_shadow.queue_free()
-	exchange()
+	group=null
+	shell_shadow=null
+
+func swap_tickets(index=0):
+	if not can_swap() or index<0 or index>=inbox.pending.size():return
+	clear_loaf()
+	var previous=ticket
+	ticket=inbox.pending.pop_at(index)
+	inbox.pending.push_front(previous)
 	wait_for_item()
 	show_pending()
 	save()
 
-func offer_delivery():
-	if ticket.wholesale:return
-	# Do not replace a shipment when a single bag has already been packed.
-	if waiting and not waiting.packed() and waiting.qty!=Supply.LARGE and supply.invitation_ready():
-		waiting=null
-	if not waiting:
-		var qty=supply.order_size(rng)
-		if qty==0:return
-		waiting=new_ticket(true,qty)
-	if waiting.letter and not ticket.packed() and state==ORDER:
-		exchange()
+func story_due():
+	if pending_delivery():return false
+	return (supply.shipped>=Supply.BULK and not supply.bulk_intro) or supply.invitation_ready()
+
+func next_ticket():
+	if story_due():
+		return new_ticket(true,supply.order_size(rng))
+	if waiting:return inbox.pending.pop_front()
+	if serial==0 or supply.shipped==1 or inbox.counter_in<=0:return counter_ticket()
+	return Ticket.new()
 
 func issue_ticket():
 	var same_slip=ticket.number>0 and not ticket.complete()
@@ -180,15 +197,70 @@ func issue_ticket():
 	elif same_slip:
 		ticket.prepare_next()
 	else:
-		if waiting and not waiting.wholesale:
-			ticket=waiting
-			waiting=null
-		else:ticket=counter_ticket()
-		state=ORDER
-		offer_delivery()
+		if ticket.wholesale:inbox.defer_freight(rng)
+		ticket=next_ticket()
 	wait_for_item()
 	if same_slip:receipt_age=1.0
 	show_pending()
+	save()
+
+func counter_space():
+	# Reserve the first hundred places so no three-bag ticket jumps the milestone.
+	if supply.shipped>=Supply.BULK:return 3
+	var left=Supply.BULK-supply.shipped
+	if not ticket.complete():left-=ticket.qty
+	for slip in inbox.pending:left-=slip.qty
+	return mini(3,left)
+
+func tick_orders(dt):
+	var gone=inbox.tick(dt)
+	var changed=not gone.is_empty()
+	if state not in [SEAL,MOVE,IDLE] and ticket.expired(dt):
+		gone.append(ticket)
+		clear_loaf()
+		ticket=Ticket.new()
+		wait_for_item()
+		changed=true
+	for old in gone:
+		if old.wholesale:inbox.defer_freight(rng)
+		nudge(("门店" if old.wholesale else "顾客")+"取消了 #%04d"%old.number)
+	if state==IDLE and (story_due() or waiting):
+		issue_ticket()
+		return
+	if inbox.pending.size()<Arrivals.CAPACITY:
+		var incoming
+		if supply.bulk_intro and inbox.freight_in<=0 and not ticket.wholesale and not pending_delivery() and not story_due():
+			var qty=supply.order_size(rng)
+			if qty>0:
+				incoming=new_ticket(true,qty)
+				inbox.defer_freight(rng)
+		var room=counter_space()
+		# Keep the introductory unlocks in order. New varieties print only once available.
+		var ready=supply.shipped>=14 or ticket.complete() or (not waiting and supply.shipped not in [4,7,9,11])
+		if not incoming and inbox.counter_in<=0 and room>0 and ready:
+			incoming=counter_ticket(room)
+		if incoming:
+			changed=true
+			if state==IDLE:
+				ticket=incoming
+				wait_for_item()
+				show_pending()
+			else:
+				inbox.pending.append(incoming)
+				sfx.play("receipt",1.14,-16,true)
+	if changed:
+		ui.hitboxes.clear()
+		save()
+
+func advertise():
+	var cost=inbox.cost()
+	if cost<0:return
+	if money<cost:
+		nudge("还差 "+euros(cost-money))
+		return
+	money-=cost
+	inbox.upgrade()
+	sfx.play("ding",1.15)
 	save()
 
 func show_pending():
@@ -198,7 +270,7 @@ func show_pending():
 func accept_letter():
 	if menu==VICTORY:
 		supply.status=Supply.ARCHIVED
-		offer_delivery()
+		inbox.defer_freight(rng)
 		notice_age=0.0
 	elif menu==BRIEF:
 		supply.started=true
@@ -208,7 +280,7 @@ func accept_letter():
 	save()
 
 func wait_for_item():
-	state=ORDER
+	state=ORDER if ticket.number else IDLE
 	ui.hitboxes.clear()
 	group=null
 	shell_shadow=null
@@ -224,6 +296,9 @@ func wait_for_item():
 	sync_tool(0)
 
 func load_loaf():
+	if saved_state==IDLE and not ticket.number:
+		wait_for_item()
+		return
 	if not ticket.number or saved_state in [SEAL,MOVE]:
 		issue_ticket()
 		return
@@ -262,7 +337,7 @@ func save():
 	var cuts=[]
 	for i in cutn:cuts.append(pieces[i].b-pieces[i].a)
 	data.set_value("bakery","supply",supply.store())
-	data.set_value("bakery","dispatch",[serial,ticket.store(),waiting.store() if waiting else {}])
+	data.set_value("bakery","dispatch",[serial,ticket.store(),inbox.store()])
 	data.set_value("bakery","shop",[money,orders,levels,motor,robot,labeling,tool,thickness,sfx.muted,next_odd,found])
 	data.set_value("bakery","collection",[owned_tools,owned_boards,board_id,reward_sound])
 	data.set_value("bakery","ticket",[ticket.number,ticket.item,ticket.width,ticket.labels])
@@ -295,16 +370,16 @@ func restore():
 		board_id=0
 	select_board(board_id)
 	ticket=Ticket.new()
-	waiting=null
+	inbox=Arrivals.new()
 	if dispatch.size()==3:
 		serial=dispatch[0]
 		ticket.restore(dispatch[1])
-		if not dispatch[2].is_empty():
-			waiting=Ticket.new()
-			waiting.restore(dispatch[2])
+		inbox.restore(dispatch[2])
 	else:
 		ticket.number=order[0];ticket.item=order[1];ticket.width=order[2];ticket.labels=order[3]
 		serial=ticket.number
+		inbox.defer_counter(rng)
+		inbox.defer_freight(rng)
 		ticket.lines=[ticket.entry(ticket.item,ticket.width,1)]
 		if work[0] in [SEAL,MOVE]:ticket.lines[0].done=1
 	saved_state=work[0];selection=work[1];saved_pieces=work[2];saved_progress=work[3]
@@ -324,7 +399,7 @@ func reset_game():
 	peeling=false
 	money=0;orders=0;thickness=12
 	motor=false;robot=false;menu=0;carrying=false
-	waiting=null;serial=0
+	inbox=Arrivals.new();serial=0
 	if group:group.queue_free()
 	if shell_shadow:shell_shadow.queue_free()
 	for chip in shavings:chip.node.queue_free()
@@ -406,6 +481,7 @@ func choose(id):
 func start_motor():
 	if state!=CUT or not motor or machine_running:return
 	machine_running=true
+	ticket.patience=-1
 	drawer_open=false
 	sync_tool(0)
 	save()
@@ -514,6 +590,7 @@ func saw(travel):
 	drag_z=clampf(drag_z+travel/112.0,-0.5,0.5)
 	var dist=absf(drag_z-prev)
 	if dist<0.00001:return
+	ticket.patience=-1
 	var hard=progress<0.16 or progress>0.88
 	var depth=cut_height(pieces[cutn].b)/H[type_id]
 	var resistance=[4.25,4.0,4.6,5.1,3.8,5.8,4.0][type_id]*(0.84+0.16*depth)
@@ -578,6 +655,7 @@ func drop_tag(at,automatic=false):
 	var widths=[]
 	for i in cutn:widths.append(pieces[i].b-pieces[i].a)
 	ticket.grade(type_id,widths,picked_tag,centered,automatic,levels[1])
+	ticket.patience=-1
 	if not ticket.rejected:
 		money+=supply.accept(ticket)
 		if ticket.complete():orders+=1
@@ -622,10 +700,7 @@ func produce(dt):
 			sfx.play("perfect",1.0,-5,true)
 		else:
 			sfx.play("ding",1.0,-10,true)
-			if not ticket.wholesale and state not in [SEAL,MOVE]:
-				offer_delivery()
-				if ticket.letter:wait_for_item()
-				show_pending()
+			if state==IDLE and story_due():issue_ticket()
 	checkpoint+=dt
 	if checkpoint>=4.0 or not closed.is_empty():
 		checkpoint=0.0
@@ -752,10 +827,12 @@ func advance(dt):
 		notes[1]-=dt
 		if notes[1]<0:notes=[]
 	if menu in [0,WAREHOUSE]:produce(dt)
+	if menu in [0,WAREHOUSE]:tick_orders(dt)
 	if menu:
 		intro_time+=dt
 		if menu in [WAREHOUSE,VICTORY]:depot.update(dt)
 		if menu!=WAREHOUSE or state not in [SEAL,MOVE]:return
+	if state==IDLE:return
 	# Start the printer on the first frame of the receipt slide.
 	if receipt_age==0.0 and dt>0.0:sfx.play("receipt",1.0,-7.0,true)
 	receipt_age+=dt
@@ -816,10 +893,7 @@ func advance(dt):
 			var to_depot=ticket.wholesale and ticket.complete() and (ticket.qty==Supply.LARGE or first_freight)
 			# Leave MOVE before releasing the animation's two nodes.
 			state=ORDER
-			group.queue_free()
-			shell_shadow.queue_free()
-			group=null
-			shell_shadow=null
+			clear_loaf()
 			for c in shavings:c.node.queue_free()
 			shavings.clear()
 			issue_ticket()
@@ -878,8 +952,8 @@ func _notification(what):
 		carrying=false
 		playing=false
 		peeling=false
-		if is_instance_valid(sfx) and ticket.number>0 and not testmode:save()
-	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(sfx) and ticket.number>0 and not testmode:save()
+		if is_instance_valid(sfx) and serial>0 and not testmode:save()
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(sfx) and serial>0 and not testmode:save()
 
 func flip_size():
 	var mode=DisplayServer.window_get_mode()

@@ -7,6 +7,8 @@ const UNLOCK=[0,5,8,12]
 const FIRST_ODD=10
 const FIRST_WIDTHS=[12,14,10,16,11]
 var number=0
+var patience=-1.0
+var available=0
 var qty=1
 var wholesale=false
 var lines=[]
@@ -22,16 +24,18 @@ var caption=""
 var payout=0
 
 func bread_count():
+	if available:return available
 	var count=0
 	for needed in UNLOCK:
 		if number>needed:count+=1
 	return count
 
 func needs_choice():
-	return item<4 and bread_count()>1
+	return item>=0 and item<4 and bread_count()>1
 
 func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false):
 	number=done+1
+	available=0
 	rejected=false
 	letter=false
 	qty=quantity
@@ -104,12 +108,21 @@ func prepare_next():
 	width=lines[row].width
 	shuffle_labels()
 
+# A started bag and any partially fulfilled receipt stay on the bench.
+func expired(dt):
+	if patience<0 or letter or packed()>0:return false
+	patience=maxf(0,patience-dt)
+	return patience==0
+
 func store():
-	return {"number":number,"qty":qty,"wholesale":wholesale,"lines":lines,"row":row,"value":value,
+	return {"number":number,"patience":patience,"available":available,"qty":qty,"wholesale":wholesale,"lines":lines,"row":row,"value":value,
 		"labels":labels,"rejected":rejected,"letter":letter}
 
 func restore(data):
 	number=data.number
+	if not number:return
+	patience=data.get("patience",-1.0)
+	available=data.get("available",0)
 	qty=data.qty
 	wholesale=data.wholesale
 	lines=data.lines

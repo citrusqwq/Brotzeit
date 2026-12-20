@@ -140,7 +140,7 @@ func receipt(g):
 			var x=33+5.52*i
 			var h=40.0+(i*7%5)*0.68
 			draw_colored_polygon(PackedVector2Array([Vector2(x,32),Vector2(x+2.76,h),Vector2(x+5.52,32)]),FREIGHT_SLIP if g.ticket.wholesale else COUNTER_SLIP)
-	receipt_sheet(g)
+	if g.ticket.number:receipt_sheet(g)
 	draw_set_transform(Vector2.ZERO,0)
 	# Opaque housing masks the feed path above the slot during printing.
 	draw_rect(Rect2(23,-2,273,21),Color("1c2a39"))
@@ -299,9 +299,18 @@ func bread_drawer(g):
 func cross(at,c):
 	for i in [1,-1]:line(at+Vector2(-7,i*7),at+Vector2(7,-i*7),c,2.4)
 
+func clock_text(seconds):
+	var value=ceili(seconds)
+	return "%02d:%02d"%[floori(value/60.0),value%60]
+
 func dispatch(g):
 	var t=g.ticket
 	var s=g.supply
+	if g.state==g.IDLE:
+		pill(Rect2(41,52,244,95),INK,10,true)
+		text("下一张小票",58,86,19,PAPER,head)
+		text("约  %d 秒"%maxi(1,g.inbox.next_in(s)),58,126,25,HONEY,head)
+		return
 	if g.state==g.MOVE or g.receipt_age<.44:return
 	var y=363
 	if t.qty>1:
@@ -316,21 +325,29 @@ func dispatch(g):
 		text(status,56,y+55,15,MUTED)
 		middle(g.euros(t.value),235,y+55,16,PAPER,small)
 		y+=80
+	if t.patience>0:
+		pill(Rect2(41,y,254,36),INK,8)
+		text("等候时间剩余",55,y+24,15,MUTED,head)
+		middle(clock_text(t.patience),245,y+25,17,HONEY if t.patience>20 else Color("ff8269"),mono)
+		y+=42
 	if t.wholesale and s.level>0:
 		button(Rect2(41,y,254,44),"生产线  ·  按样袋连做" if s.automatic else "工作台  ·  逐袋制作","mode",0,3 if s.automatic else 0,17)
 		y+=53
-	if g.waiting:
-		var other=g.waiting
+	for i in g.inbox.pending.size():
+		var other=g.inbox.pending[i]
 		var active=g.can_swap()
-		var r=Rect2(41,y,254,62)
-		var hot=active and tap(r,"swap")
+		var r=Rect2(41,y,254,46)
+		var hot=active and tap(r,"swap",i)
 		var paper=FREIGHT_SLIP if other.wholesale else COUNTER_SLIP
-		pill(r,paper.darkened(.10 if hot else (0.0 if active else .22)),8,true)
-		var c=INK
-		text("切换到供货单" if other.wholesale else "切换到前台",55,y+25,17,c,head)
-		text("#%04d     %d / %d 袋"%[other.number,other.packed(),other.qty],55,y+48,15,c,head)
-		pill(Rect2(247,y+16,31,30),INK if active else LOW,5)
-		middle("Q",262,y+37,16,PAPER,mono)
+		pill(r,paper.darkened(.10 if hot else (0.0 if active else .17)),7,true)
+		text("供货" if other.wholesale else "前台",53,y+29,16,INK,head)
+		text("%d 袋"%other.qty,101,y+29,16,INK,head)
+		var eta=clock_text(other.patience) if other.patience>0 else ("已开工" if other.packed() else "保留")
+		middle(eta,205,y+29,16,Color("ae3628") if other.patience>0 and other.patience<20 else INK,head)
+		if active and i==0:
+			pill(Rect2(254,y+10,27,26),INK,5)
+			middle("Q",267,y+29,15,PAPER,mono)
+		y+=52
 
 func header(g):
 	draw_texture_rect(topfade,Rect2(0,0,1440,208),false)
@@ -417,7 +434,7 @@ func footer(g):
 	else:text("%d mm"%g.thickness,48,834,22,HONEY,small)
 	motion_track(g)
 	bread_drawer(g)
-	var affordable=g.can_afford_gear()
+	var affordable=g.can_afford_gear() or (g.inbox.cost()>0 and g.money>=g.inbox.cost())
 	for i in g.levels.size():
 		if g.price(i)>0 and g.price(i)<=g.money:affordable=true
 	var hot=tap(Rect2(1178,784,216,70),"menu",2)
@@ -461,7 +478,7 @@ func peel(g):
 func _draw():
 	hitboxes.clear()
 	var g=game
-	if not g.ticket.number:return
+	if not g.ticket.number and g.state!=g.IDLE:return
 	if g.menu in [g.WAREHOUSE,g.VICTORY]:
 		warehouse_panel(g)
 	elif g.menu==g.BRIEF:
@@ -518,7 +535,7 @@ func shop(g):
 		return
 	var details=["所有手动刀具每级增加 8% 切深","每级增加 %d%% 设备金"%g.Ticket.PACK_PERCENT,"调好厚度再启动，升级提高切片速度","切完后自动把袋子拉到底","选好标签后自动居中，手动贴正奖励更高"]
 	for i in 5:
-		var y=211+i*113
+		var y=198+i*98
 		var cost=g.price(i)
 		var title=g.NAMES[i]
 		var at=Vector2(314,y+52)
@@ -539,7 +556,20 @@ func shop(g):
 		if cost>0:
 			button(Rect2(942,y+29,216,49),("升级" if g.levels[i] or i==0 else "购买")+"   "+g.euros(cost),"buy",i,1 if g.money>=cost else 4,17)
 		else:middle("已满级" if i<3 else "已安装",1050,y+60,18,MUTED)
-		if i<4:line(Vector2(280,y+109),Vector2(1160,y+109),LOW,1)
+		line(Vector2(280,y+100),Vector2(1160,y+100),LOW,1)
+	var inbox=g.inbox
+	pill(Rect2(280,707,68,68),INK,14)
+	ring(Vector2(314,741),18,HONEY,2.4)
+	line(Vector2(314,727),Vector2(314,742),HONEY,2.5)
+	line(Vector2(314,742),Vector2(325,747),HONEY,2.5)
+	text("街区宣传",373,735,22,PAPER,head)
+	for i in 3:pill(Rect2(512+i*25,723,20,7),HONEY if i<inbox.level else LOW,3)
+	var rate=inbox.RATE_TEXT[inbox.level]
+	if inbox.cost()>0:rate+=" → "+inbox.RATE_TEXT[inbox.level+1]
+	text("散客间隔  "+rate+"    ·    供货同步提速",373,768,17,MUTED)
+	if inbox.cost()>0:
+		button(Rect2(942,717,216,49),"宣传   "+g.euros(inbox.cost()),"advertise",0,1 if g.money>=inbox.cost() else 4,17)
+	else:middle("已满级",1050,750,18,MUTED,head)
 
 func collection(g):
 	var seen=0
@@ -638,7 +668,8 @@ func hit(at):
 			"accept":g.accept_letter()
 			"expand":g.expand_line()
 			"mode":g.supply.automatic=not g.supply.automatic;g.save()
-			"swap":g.swap_tickets()
+			"swap":g.swap_tickets(arg)
+			"advertise":g.advertise()
 			"fullscreen":g.flip_size()
 			"sound":g.sfx.muted=not g.sfx.muted;g.save()
 			"width":g.change_width(arg)
