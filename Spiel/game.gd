@@ -23,6 +23,13 @@ const BRIEF=6
 const VICTORY=7
 const PUB=8
 const STATS=9
+const HOME=10
+const LANGUAGE_FILE="user://language.cfg"
+const German=preload("res://de.gd")
+var german=false
+var title_scene
+var has_save=false
+var confirm_new=false
 var pub
 var pub_best=0
 var pub_drinks=0
@@ -34,7 +41,9 @@ var intro_time=0.0
 const Supply=preload("res://supply.gd")
 var supply=Supply.new()
 var checkpoint=0.0
-var batch_notice=""
+var batch_id=0
+var batch_notice:
+	get:return localize("#%04d 已备齐，去仓库叫车发货")%batch_id
 var notice_age=0.0
 var savefile="user://orders-eur.cfg"
 var drawer_open=false
@@ -148,6 +157,21 @@ func _ready():
 	if testmode:
 		savefile="user://test-%s.cfg"%OS.get_process_id()
 		supply.started=true
+		set_language("--de" in OS.get_cmdline_user_args())
+		if "--home" in OS.get_cmdline_user_args():
+			supply.started=false
+			enter_home()
+			var tester=load("res://verify.gd").new()
+			add_child(tester)
+			tester.start(self)
+			return
+	elif get_tree().current_scene==self:
+		var prefs=ConfigFile.new()
+		prefs.load(LANGUAGE_FILE)
+		set_language(prefs.get_value("display","de",OS.get_locale_language()=="de"))
+		has_save=FileAccess.file_exists(savefile) or FileAccess.file_exists("user://orders-v1.cfg")
+		enter_home()
+		return
 	else:restore()
 	load_loaf()
 	show_pending()
@@ -156,6 +180,38 @@ func _ready():
 		var qa=load("res://verify.gd").new()
 		add_child(qa)
 		qa.start(self)
+
+func localize(source):
+	return German.TEXT.get(source,source) if german else source
+
+func set_language(de,remember=false):
+	german=de
+	ui.use_fonts()
+	get_window().title="Brotzeit · "+localize("切片订单")
+	ui.queue_redraw()
+	if remember and not testmode and get_tree().current_scene==self:
+		var prefs=ConfigFile.new()
+		prefs.set_value("display","de",de)
+		prefs.save(LANGUAGE_FILE)
+
+func enter_home():
+	open_menu(HOME)
+	confirm_new=false
+	state=ORDER
+	sync_tool(0)
+	title_scene=preload("res://title.gd").new()
+	add_child(title_scene)
+	title_scene.build(self)
+
+func play_game(fresh=false):
+	if menu!=HOME:return
+	title_scene.hide()
+	title_scene.queue_free()
+	title_scene=null
+	open_menu(0)
+	if not fresh and has_save:restore()
+	load_loaf()
+	show_pending()
 
 func new_ticket(delivery,qty):
 	var slip=Ticket.new()
@@ -247,7 +303,7 @@ func tick_orders(dt):
 	supply.cancelled_orders+=gone.size()
 	for old in gone:
 		if old.wholesale:inbox.defer_freight(rng)
-		nudge(("门店" if old.wholesale else "顾客")+"取消了 #%04d"%old.number)
+		nudge((localize("门店") if old.wholesale else localize("顾客"))+localize("取消了 #%04d")%old.number)
 	if state==IDLE and (story_due() or waiting):
 		issue_ticket()
 		return
@@ -279,7 +335,7 @@ func advertise():
 	var cost=inbox.cost()
 	if cost<0:return
 	if money<cost:
-		nudge("还差 "+euros(cost-money))
+		nudge(localize("还差 ")+euros(cost-money))
 		return
 	money-=cost
 	inbox.upgrade()
@@ -361,6 +417,7 @@ func load_loaf():
 	sync_tool(0)
 
 func save():
+	if menu==HOME:return
 	if testmode and not "--verify" in OS.get_cmdline_user_args():return
 	var data=ConfigFile.new()
 	var cuts=[]
@@ -376,7 +433,7 @@ func save():
 	data.set_value("bakery","ticket",[ticket.number,ticket.item,ticket.width,ticket.labels])
 	data.set_value("bakery","bag_ready",state==BAG and bag_ready)
 	data.set_value("bakery","work",[state,selection,cuts,progress,drag_z,drawn,length_mm,machine_running])
-	if data.save(savefile)!=OK:nudge("进度保存失败，请检查可用空间")
+	if data.save(savefile)!=OK:nudge(localize("进度保存失败，请检查可用空间"))
 
 func restore():
 	var data=ConfigFile.new()
@@ -499,13 +556,13 @@ func change_width(sign_amount):
 		save()
 		return
 	if state!=CUT or progress>0.005 or raised>0.04 or auto_cut():
-		nudge("等这一刀切完，再调厚度" if not auto_cut() else "先暂停切片机，再调厚度")
+		nudge(localize("等这一刀切完，再调厚度") if not auto_cut() else localize("先暂停切片机，再调厚度"))
 		return
 	var choice=clampi(thickness+sign_amount,8,18)
 	if choice==thickness:return
 	# Keep space for the final heel; changing the guide cannot cut or earn automatically.
 	if length_mm-pieces[cutn].a-choice<5:
-		nudge("剩下最后一刀，保留面包边")
+		nudge(localize("剩下最后一刀，保留面包边"))
 		return
 	thickness=choice
 	build_tail(thickness)
@@ -532,7 +589,7 @@ func start_motor():
 	save()
 
 func euros(cents):
-	return "€%d.%02d"%[floori(cents/100.0),cents%100]
+	return ("%d,%02d €" if german else "€%d.%02d")%[floori(cents/100.0),cents%100]
 
 func price(i):
 	if levels[i]>=PRICES[i].size():return -1
@@ -551,7 +608,7 @@ func get_gear(kind,id):
 	if bought:
 		var cost=GEAR_COST[kind][id]
 		if money<cost:
-			nudge("还差 "+euros(cost-money))
+			nudge(localize("还差 ")+euros(cost-money))
 			return
 		money-=cost
 		owned[id]=true
@@ -572,7 +629,7 @@ func buy(i):
 	var cost=price(i)
 	if cost<0:return
 	if money<cost:
-		nudge("还差 "+euros(cost-money))
+		nudge(localize("还差 ")+euros(cost-money))
 		return
 	money-=cost;levels[i]+=1
 	if i==2:motor=true;machine_running=false
@@ -580,7 +637,7 @@ func buy(i):
 	if i==4:
 		labeling=true
 		dispenser.sync()
-	nudge(["手动切深提高至 +%d%%"%(levels[0]*8),"包装加成提高至 +%d%%"%(Ticket.PACK_PERCENT*levels[1]),"切片机已就位","自动套袋已开启","自动选标已开启" if auto_label() else "自动贴齐已开启"][i])
+	nudge([localize("手动切深提高至 +%d%%")%(levels[0]*8),localize("包装加成提高至 +%d%%")%(Ticket.PACK_PERCENT*levels[1]),localize("切片机已就位"),localize("自动套袋已开启"),localize("自动选标已开启") if auto_label() else localize("自动贴齐已开启")][i])
 	sfx.play("ding",1.15)
 	sync_tool(0)
 	save()
@@ -753,19 +810,19 @@ func drop_tag(at,automatic=false):
 			next_odd=orders+(rng.randi_range(5,7) if supply.bulk_intro else rng.randi_range(2,4))
 	state=SEAL;phase=0;stamped=0.0;misdrop=0
 	machine_running=false
-	if ticket.rejected:nudge("品种、厚度和标签需与订单一致")
-	elif ticket.complete() and orders in NEED:nudge("新品解锁  ·  "+DE[NEED.find(orders)])
-	elif type_id>=4 and found.count(0)==0 and found[type_id-4]==1:nudge("意外来料图鉴集齐了！")
+	if ticket.rejected:nudge(localize("品种、厚度和标签需与订单一致"))
+	elif ticket.complete() and orders in NEED:nudge(localize("新品解锁  ·  ")+DE[NEED.find(orders)])
+	elif type_id>=4 and found.count(0)==0 and found[type_id-4]==1:nudge(localize("意外来料图鉴集齐了！"))
 	save()
 
 func expand_line():
 	var cost=supply.price()
 	if cost<0 or not supply.bulk_intro:return
 	if not supply.batches:
-		nudge("先交付第一笔供货单")
+		nudge(localize("先交付第一笔供货单"))
 		return
 	if money<cost:
-		nudge("还差 "+euros(cost-money))
+		nudge(localize("还差 ")+euros(cost-money))
 		return
 	money-=cost
 	supply.level+=1
@@ -777,7 +834,7 @@ func loading_id():
 	return ticket.number if state in [SEAL,MOVE] else -1
 
 func notify_pickup(id):
-	batch_notice="#%04d 已备齐，去仓库叫车发货"%id
+	batch_id=id
 	notice_age=4.
 	sfx.play("ding",1.0,-10,true)
 
@@ -793,7 +850,7 @@ func dispatch_order(id):
 		open_menu(VICTORY)
 		sfx.play("perfect",1.,-5,true)
 	else:
-		nudge("#%04d 已发货   +%s"%[id,euros(job.value)])
+		nudge(localize("#%04d 已发货   +%s")%[id,euros(job.value)])
 		sfx.play("ding",1.16,-7,true)
 	save()
 
@@ -959,6 +1016,7 @@ func _process(delta):
 		remaining-=step
 
 func advance(dt):
+	if menu==HOME:return
 	ui.queue_redraw()
 	misdrop=maxf(0,misdrop-dt)
 	if not notes.is_empty():
@@ -1123,6 +1181,16 @@ func flip_size():
 
 func _input(e):
 	if e is InputEventMouse or e is InputEventKey:wake_time=1.0
+	if menu==HOME:
+		if e is InputEventMouse:
+			cursor=e.position
+			ui.queue_redraw()
+			if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:ui.hit(cursor)
+		if e is InputEventKey and e.pressed and not e.echo:
+			if e.keycode==KEY_ESCAPE:confirm_new=false;ui.hitboxes.clear();ui.queue_redraw()
+			elif e.keycode==KEY_F:flip_size()
+			elif e.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE] and not confirm_new:play_game()
+		return
 	if menu==PUB:
 		if e is InputEventKey and not e.echo:
 			if e.pressed and e.keycode in [KEY_ESCAPE,KEY_H]:open_menu(0)

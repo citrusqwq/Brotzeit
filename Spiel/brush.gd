@@ -84,7 +84,7 @@ func available():
 func press(at):
 	if returning>0 or not at_point(at):return false
 	if not available():
-		g.nudge("砧板空出来就能扫了")
+		g.nudge(g.localize("砧板空出来就能扫了"))
 		return true
 	held=true
 	stroke=0.

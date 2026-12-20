@@ -1,6 +1,7 @@
 extends Control
 var game
 var head
+var body
 var logo
 var small
 var hitboxes=[]
@@ -23,6 +24,7 @@ var boards=[]
 var mono
 var topfade
 var botfade
+var title_fade
 func fade(height,flip):
 	var gradient=GradientTexture2D.new()
 	gradient.gradient=Gradient.new()
@@ -33,9 +35,13 @@ func fade(height,flip):
 	gradient.fill_to=Vector2(0,0 if flip else 1)
 	return gradient
 func _ready():
+	title_fade=fade(1440,false)
+	title_fade.fill_to=Vector2(1,0)
+	title_fade.gradient.offsets=PackedFloat32Array([0.,.24,.58,1.])
+	title_fade.gradient.colors=PackedColorArray([Color("081524ff"),Color("081524ed"),Color("08152422"),Color("08152400")])
 	topfade=fade(200,false)
 	botfade=fade(234,true)
-	head=game.makefont(["Hiragino Sans GB","STHeiti","Arial"],true)
+	use_fonts()
 	small=game.makefont(["Helvetica Neue","Arial"],true)
 	logo=game.serif
 	mono=game.makefont(["Menlo","Courier New"],true)
@@ -44,11 +50,27 @@ func _ready():
 	for i in game.BOARDS.size():boards.append(ImageTexture.create_from_image(game.image_part("board%d"%i)))
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 
-func text(s,x,y,sz=18,c=INK,f=null):
-	if f==null:f=game.font
+func use_fonts():
+	var latin=["Helvetica Neue","Arial","DejaVu Sans"]
+	head=game.makefont(latin if game.german else ["Hiragino Sans GB","STHeiti","Arial"],true)
+	body=game.makefont(latin) if game.german else game.font
+
+func localize(s):
+	return game.localize(s)
+
+func fitted(s,f,sz,limit):
+	if limit<=0:return sz
+	var w=f.get_string_size(str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x
+	if w<=limit:return sz
+	return maxi(11,floori(sz*limit/w))
+
+func text(s,x,y,sz=18,c=INK,f=null,limit=0):
+	if f==null:f=body
+	sz=fitted(s,f,sz,limit)
 	draw_string(f,Vector2(x,y),str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,sz,c)
-func middle(s,x,y,sz=18,c=INK,f=null):
-	if f==null:f=game.font
+func middle(s,x,y,sz=18,c=INK,f=null,limit=0):
+	if f==null:f=body
+	sz=fitted(s,f,sz,limit)
 	text(s,x-f.get_string_size(str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x/2,y,sz,c,f)
 func pill(r,c=GREEN,radius=16,sh=false):
 	var b=StyleBoxFlat.new()
@@ -119,7 +141,7 @@ func button(r,label,key,arg=0,style=0,sz=18):
 	var hot=tap(r,key,arg)
 	var bg=[LOW,ORANGE,Color("713734"),Color("28625c"),Color("233442")][style]
 	pill(r,bg.lightened(0.13) if hot else bg,9)
-	middle(label,r.get_center().x,r.get_center().y+sz*0.35,sz,INK if style==1 else PAPER,head)
+	middle(label,r.get_center().x,r.get_center().y+sz*0.35,sz,INK if style==1 else PAPER,head,r.size.x-18)
 
 const BAG_BUTTON=Rect2(44,635,142,64)
 const LOOSE_TAG=Rect2(1192,359,200,140)
@@ -132,6 +154,10 @@ func tag_at(at):
 
 func tearing(g):
 	return g.state==g.MOVE and g.ticket.complete()
+
+func subtitle(g,i):
+	if not g.german:return localize(g.CN[i])
+	return ["Runder Laib","Dinkel","Mit Kernen","Roggen","Eingelegt","Härtegrad HB","Nicht essbar","Schicht für Schicht","Mit Puderzucker"][i]
 
 func receipt(g):
 	# A narrow torn strip stays at the outlet while the printed sheet falls.
@@ -203,13 +229,13 @@ func receipt_sheet(g):
 	for i in 15:
 		line(Vector2(3,18+i*19),Vector2(253,18+i*19),Color("af6f3010"),0.7)
 	text("Brotzeit",14,47,22,ink,logo)
-	pill(Rect2(117,24,41,27),accent,5)
-	middle("供货" if order.wholesale else "前台",137,43,15,Color.WHITE,head)
+	pill(Rect2(110,24,54,27),accent,5)
+	middle(localize("供货") if order.wholesale else localize("前台"),137,43,15,Color.WHITE,head,49)
 	text("#%04d"%order.number,173,46,18,ink,mono)
 	for dy in [61,167,229]:
 		draw_dashed_line(Vector2(16,dy),Vector2(239,dy),Color(faint,.65),1.4,5.0)
 	text(g.DE[order.item],16,94,23 if order.item==2 else 26,ink,logo)
-	text(g.CN[order.item],17,121,17,ink,head)
+	text(subtitle(g,order.item),17,121,17,ink,head,137)
 	if order.patience>0:
 		var tint=fail if order.patience<=20 else accent
 		var clock=Vector2(168,114)
@@ -217,11 +243,11 @@ func receipt_sheet(g):
 		line(clock,clock+Vector2(0,-5),tint,1.8)
 		line(clock,clock+Vector2(4,2),tint,1.8)
 		middle(clock_text(order.patience),211,121,18,tint,mono)
-	text("切片厚度",17,152,16,faint,head)
+	text(localize("切片厚度"),17,152,16,faint,head)
 	if order.qty>1:
 		text("%d mm"%order.width,92,153,20,accent,mono)
 		var part=order.lines[order.row]
-		middle("×%d 袋"%part.qty,201,153,16,ink,head)
+		middle(localize("×%d 袋")%part.qty,201,153,16,ink,head)
 	else:text("%2d mm"%order.width,140,153,25,accent,mono)
 	for i in 4:
 		var x=41+i*58
@@ -236,17 +262,17 @@ func receipt_sheet(g):
 				line(point+Vector2(-1,5),point+Vector2(8,-6),c,3)
 			else:
 				for side in [-1,1]:line(point+Vector2(-5,5*side),point+Vector2(5,-5*side),c,2.8)
-		middle(["品种","厚度","标签","落点"][i],x,218,15,c,head)
+		middle([localize("品种"),localize("厚度"),localize("标签"),localize("落点")][i],x,218,15,c,head,53)
 	if order.marks.size()==4 and g.stamped>=g.STAMP_AT:
 		var grade=order.marks.count(true)
 		var c=ok if grade==4 else fail
 		var scale_factor=1.0+0.29*(1.0-smoothstep(g.STAMP_AT,g.STAMP_AT+0.15,g.stamped))
 		text("%d / 4"%grade,19,262,18,c,mono)
-		text(g.euros(order.payout),17,290,21,ink,mono)
+		text(g.euros(order.payout),15,290,21,ink,mono,73)
 		draw_set_transform_matrix(pose*Transform2D(-0.11,Vector2.ONE*scale_factor,0.0,Vector2(165,268)))
 		draw_rect(Rect2(-73,-24,146,48),c,false,3,true)
 		draw_rect(Rect2(-68,-19,136,38),c,false,1,true)
-		middle(order.caption,0,8,22,c,head)
+		middle(localize(order.caption),0,8,22,c,head,127)
 	elif order.qty>1:
 		for i in order.lines.size():
 			var part=order.lines[i]
@@ -255,13 +281,13 @@ func receipt_sheet(g):
 			var chosen=order.row==i
 			var color=ink if chosen else faint
 			if chosen:pill(Rect2(10,y-(17 if trio else 21),234,22 if trio else 29),Color("87c5e8") if order.wholesale else Color("ebcc95"),3)
-			text(g.CN[part.item],16,y,15,color,head)
+			text(localize(g.CN[part.item]),16,y,15,color,head,122)
 			text("%dmm"%part.width,144,y,14,color,mono)
 			var progress="%d/%d"%[part.done,part.qty]
-			if part.auto:progress="入线"
+			if part.auto:progress=localize("入线")
 			middle(progress,216,y,14 if part.qty<1000 else 12,ok if part.auto or part.done==part.qty else color,head)
 		if order.lines.size()==1:
-			middle("本单共 %d 袋"%order.qty,127,295,15,faint,head)
+			middle(localize("本单共 %d 袋")%order.qty,127,295,15,faint,head)
 	else:
 		var x=21
 		for i in 69:
@@ -293,10 +319,10 @@ func bread_drawer(g):
 			var p=r.get_center()
 			draw_texture_rect(trays[i],Rect2(p.x-81,y-3-(5 if hover else 0),162,92),false)
 			middle(g.DE[i],p.x,y+107,18 if i!=2 else 16,HONEY if hover else PAPER,logo)
-			middle(g.CN[i],p.x,y+130,15,LIGHT)
+			middle(subtitle(g,i),p.x,y+130,15,LIGHT)
 	pill(grip,HONEY if hot else (ORANGE if g.state==g.ORDER else PANEL),11,true)
 	var col=INK if hot or g.state==g.ORDER else PAPER
-	middle("选面包" if g.state==g.ORDER else "换面包",704,grip.position.y+33,20,col,head)
+	middle(localize("选面包") if g.state==g.ORDER else localize("换面包"),704,grip.position.y+33,20,col,head,124)
 	var center=Vector2(774,grip.get_center().y)
 	var dir=1 if g.drawer_open else -1
 	line(center+Vector2(-7,-3*dir),center+Vector2(0,4*dir),col,2.5)
@@ -315,33 +341,33 @@ func dispatch(g):
 	var s=g.supply
 	if g.state==g.IDLE:
 		pill(Rect2(41,52,244,95),INK,10,true)
-		text("下一张小票",58,86,19,PAPER,head)
-		text("约  %d 秒"%maxi(1,g.inbox.next_in(s)),58,126,25,HONEY,head)
+		text(localize("下一张小票"),58,86,19,PAPER,head)
+		text(localize("约  %d 秒")%maxi(1,g.inbox.next_in(s)),58,126,25,HONEY,head)
 		return
 	if g.state==g.MOVE or g.receipt_age<.44:return
 	var y=363
 	var packing=g.state==g.BAG and g.inbox.pending.size()>=2
 	if t.wholesale and s.level>0:
-		button(Rect2(41,y,254,44),"生产线  ·  按样袋连做" if s.automatic else "工作台  ·  逐袋制作","mode",0,3 if s.automatic else 0,17)
+		button(Rect2(41,y,254,44),localize("生产线  ·  按样袋连做") if s.automatic else localize("工作台  ·  逐袋制作"),"mode",0,3 if s.automatic else 0,17)
 		y+=53
 	for i in g.inbox.pending.size():
 		var other=g.inbox.pending[i]
-		var eta=clock_text(other.patience) if other.patience>0 else ("已开工" if other.packed() else "保留")
+		var eta=clock_text(other.patience) if other.patience>0 else (localize("已开工") if other.packed() else localize("保留"))
 		var paper=FREIGHT_SLIP if other.wholesale else COUNTER_SLIP
 		var tint=Color("ae3628") if other.patience>0 and other.patience<20 else INK
 		if packing:
 			var x=41+i*87
 			pill(Rect2(x,y,80,54),paper,7,true)
-			middle(("供货" if other.wholesale else "前台")+" %d"%other.qty,x+40,y+21,15,INK,head)
-			middle(eta,x+40,y+43,15,tint,mono)
+			middle((localize("供货") if other.wholesale else localize("前台"))+" %d"%other.qty,x+40,y+21,15,INK,head,74)
+			middle(eta,x+40,y+43,15,tint,mono,74)
 			continue
 		var active=g.can_swap()
 		var r=Rect2(41,y,254,46)
 		var hot=active and tap(r,"swap",i)
 		pill(r,paper.darkened(.10 if hot else (0.0 if active else .17)),7,true)
-		text("供货" if other.wholesale else "前台",53,y+29,16,INK,head)
-		text("%d 袋"%other.qty,101,y+29,16,INK,head)
-		middle(eta,205,y+29,16,tint,head)
+		text(localize("供货") if other.wholesale else localize("前台"),51,y+29,16,INK,head,48)
+		text(localize("%d 袋")%other.qty,105,y+29,16,INK,head,58)
+		middle(eta,207,y+29,16,tint,head,82)
 		if active and i==0:
 			pill(Rect2(254,y+10,27,26),INK,5)
 			middle("Q",267,y+29,15,PAPER,mono)
@@ -351,9 +377,9 @@ func order_counts(s,x,y,width):
 	var rows=2 if s.bulk_intro else 1
 	for i in rows:
 		var baseline=y+6+(i*26-13 if rows==2 else 0)
-		text("前台" if i==0 else "供货",x,baseline,16,MUTED,head)
-		var amount="%d 单"%(s.retail_orders if i==0 else s.batches)
-		var size=18 if amount.length()<=6 else 15
+		text(localize("前台") if i==0 else localize("供货"),x,baseline,16,MUTED,head,51)
+		var amount=localize("%d 单")%(s.retail_orders if i==0 else s.batches)
+		var size=fitted(amount,head,18,width-54)
 		text(amount,x+width-head.get_string_size(amount,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x,baseline,size,HONEY,head)
 
 func header(g):
@@ -363,7 +389,7 @@ func header(g):
 	if g.group:
 		var n=g.pieces.size()
 		var done=g.cutn if g.state in [g.CUT,g.ENTER] else n
-		middle("%02d   /   %02d   片"%[done,n],720,53,21,PAPER,head)
+		middle(localize("%02d   /   %02d   片")%[done,n],720,53,21,PAPER,head)
 		for i in n:
 			var step=240.0/n
 			pill(Rect2(600+i*step,72,step-4,7),HONEY if i<done else Color("ffffff4a"),3)
@@ -375,7 +401,7 @@ func header(g):
 		var selected=tap(depot_area,"menu",g.WAREHOUSE)
 		pill(depot_area,Color("3b5366") if selected else Color("203447e6"),11)
 		crate_icon(Vector2(883,60),HONEY)
-		text("仓库",906,66,19,PAPER,head)
+		text(localize("仓库"),902,66,19,PAPER,head,50)
 		pill(Rect2(956,46,26,27),Color("ffffff19"),5)
 		middle("W",969,65,15,PAPER,small)
 		if g.supply.ready.size() and g.supply.ready.front().id!=g.loading_id():
@@ -384,18 +410,18 @@ func header(g):
 	order_counts(g.supply,1004,59,114)
 	if g.notice_age>0:
 		pill(Rect2(854,96,330,42),Color("18594efa"),8)
-		middle(g.batch_notice,1019,123,17,PAPER,head)
+		middle(g.batch_notice,1019,123,17,PAPER,head,312)
 	line(Vector2(1127,42),Vector2(1127,79),Color("ffffff56"),1)
 	var cash=g.euros(g.money)
-	middle("设备金",1210,44,15,MUTED,head)
+	middle(localize("设备金"),1210,44,15,MUTED,head)
 	middle(cash,1210,75,27 if cash.length()<9 else 23,HONEY,small)
 	if g.state==g.SEAL and g.stamped>=g.STAMP_AT:
 		var a=1.0-smoothstep(2.0,2.6,g.stamped)
-		var label="本单  "+g.euros(g.ticket.payout)
+		var label=localize("本单  ")+g.euros(g.ticket.payout)
 		if g.ticket.qty>1:
-			label="本袋  "+g.euros(g.ticket.payout)
-			if g.ticket.rejected:label="这袋重做"
-			elif g.ticket.complete():label=("待发货  " if g.ticket.wholesale else "整单  ")+g.euros(g.ticket.value)
+			label=localize("本袋  ")+g.euros(g.ticket.payout)
+			if g.ticket.rejected:label=localize("这袋重做")
+			elif g.ticket.complete():label=(localize("待发货  ") if g.ticket.wholesale else localize("整单  "))+g.euros(g.ticket.value)
 		middle(label,1210,104,19,Color(PAPER,a),head)
 	audio_icon(Vector2(1321,61),HONEY if tap(Rect2(1296,34,52,55),"sound") else PAPER)
 	var c=HONEY if tap(Rect2(1354,34,50,54),"menu",1) else PAPER
@@ -422,13 +448,13 @@ func motion_track(g):
 
 func footer(g):
 	draw_texture_rect(botfade,Rect2(0,696,1440,204),false)
-	var toolname="自动切片机  Lv.%d"%g.levels[2] if g.motor else g.TOOLS[g.tool]
-	text(toolname,48,787,22,PAPER,head)
+	var toolname=localize("自动切片机  Lv.%d")%g.levels[2] if g.motor else localize(g.TOOLS[g.tool])
+	text(toolname,48,787,22,PAPER,head,177)
 	if g.levels[2] and g.state in [g.ORDER,g.CUT,g.ENTER]:
-		button(Rect2(46,702,178,42),"换回手切    R" if g.motor else "换切片机    R","toggle",2,4,17)
+		button(Rect2(46,702,178,42),localize("换回手切    R") if g.motor else localize("换切片机    R"),"toggle",2,4,17)
 	if g.state in [g.ORDER,g.ENTER,g.CUT] and not g.auto_cut():
 		if g.state==g.CUT and g.motor:
-			button(Rect2(231,750,78,44),"启动","start",0,1,18)
+			button(Rect2(231,750,78,44),localize("启动"),"start",0,1,18)
 		button(Rect2(46,806,52,48),"−","width",-1,0,25)
 		middle("%d mm"%g.thickness,161,838,24,PAPER,small)
 		button(Rect2(222,806,52,48),"+","width",1,0,25)
@@ -437,7 +463,7 @@ func footer(g):
 		var hot=BAG_BUTTON.has_point(g.cursor)
 		pill(BAG_BUTTON,HONEY if hot else ORANGE,12,true)
 		shop_icon(1,BAG_BUTTON.position+Vector2(35,32),INK)
-		middle("备袋",BAG_BUTTON.end.x-47,BAG_BUTTON.position.y+40,22,INK,head)
+		middle(localize("备袋"),BAG_BUTTON.end.x-47,BAG_BUTTON.position.y+40,22,INK,head)
 	motion_track(g)
 	bread_drawer(g)
 	var affordable=g.can_afford_gear() or (g.inbox.cost()>0 and g.money>=g.inbox.cost())
@@ -451,12 +477,12 @@ func footer(g):
 		pill(Rect2(at+Vector2(-13,-12),Vector2(23,27)),HONEY,4)
 		draw_arc(at+Vector2(10,1),8,-PI*.5,PI*.5,14,HONEY,3,true)
 		for j in 3:draw_circle(at+Vector2(-9+j*8,-10),6,PAPER)
-		text("休息室",1250,747,20,PAPER,head)
+		text(localize("休息室"),1250,747,20,PAPER,head)
 		middle("H",1358,747,17,MUTED,mono)
 	var hot=tap(Rect2(1178,784,216,70),"menu",2)
 	pill(Rect2(1178,784,216,70),HONEY if hot else ORANGE,12,true)
 	shop_icon(2,Vector2(1221,819),INK)
-	text("工坊",1253,828,24,INK,head)
+	text(localize("工坊"),1240 if g.german else 1253,828,24,INK,head,75)
 	pill(Rect2(1320,804,56,30),Color("30271830"),6)
 	middle("TAB",1348,825,15,INK,small)
 	if affordable:
@@ -498,7 +524,7 @@ func loose_label(g):
 	pill(r.grow(4),HONEY if hot else Color("101e2df5"),12,true)
 	if not g.peeling:
 		draw_texture_rect(g.label[kind].albedo_texture,Rect2(r.position+Vector2(22,4),Vector2(156,109)),false)
-	middle(g.CN[kind],r.get_center().x,r.end.y-8,16,INK if hot else PAPER,head)
+	middle(localize(g.CN[kind]),r.get_center().x,r.end.y-8,16,INK if hot else PAPER,head)
 	if slide>0.:draw_set_transform(Vector2.ZERO,0)
 
 func label_preview_center(origin):
@@ -519,7 +545,7 @@ func preview_label(g):
 	draw_texture_rect(tex,Rect2(card.position+Vector2(1,5),size),false,Color("10090599"))
 	draw_texture_rect(tex,card,false)
 	if amount>.85:
-		var name=g.CN[id]
+		var name=localize(g.CN[id])
 		var width=head.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
 		pill(Rect2(pos.x-width*.5-10,card.end.y+5,width+20,28),Color("101b20dc"),12)
 		middle(name,pos.x,card.end.y+25,17,PAPER,head)
@@ -571,8 +597,10 @@ func curl_label(texture,pos,size,amount,alpha):
 func _draw():
 	hitboxes.clear()
 	var g=game
-	if not g.ticket.number and g.state!=g.IDLE:return
-	if g.menu==g.PUB:
+	if g.menu==g.HOME:
+		title_screen(g)
+	elif not g.ticket.number and g.state!=g.IDLE:return
+	elif g.menu==g.PUB:
 		taproom(g)
 	elif g.menu in [g.WAREHOUSE,g.VICTORY]:
 		warehouse_panel(g)
@@ -600,30 +628,61 @@ func _draw():
 	if not g.menu and g.state==g.LABEL and tag_at(g.cursor)>=0:point=true
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if point else Input.CURSOR_ARROW)
 
+func title_screen(g):
+	draw_texture_rect(title_fade,Rect2(0,0,1440,900),false)
+	draw_texture_rect(topfade,Rect2(0,0,1440,162),false,Color(1,1,1,.6))
+	draw_texture_rect(botfade,Rect2(0,735,1440,165),false)
+	ear(Vector2(111,194),.88,HONEY)
+	text("B A C K S T U B E",142,200,19,HONEY,mono)
+	text("Brotzeit",91,331,108,PAPER,logo)
+	text(localize("切片订单"),103,386,27,LIGHT,head)
+	language_switch(g,1080,52)
+	button(Rect2(101,471,360,68),localize("继续游戏") if g.has_save else localize("开始游戏"),"play",0,1,23)
+	if g.has_save:button(Rect2(101,555,360,62),localize("新游戏"),"confirm_new",true,0,21)
+	button(Rect2(101,639 if g.has_save else 555,360,62),localize("退出游戏"),"quit",0,4,21)
+	text("B R O T Z E I T    /    0.10.0",104,843,15,MUTED,mono)
+	if g.confirm_new:
+		hitboxes.clear()
+		draw_rect(Rect2(0,0,1440,900),Color("030c18bb"))
+		pill(Rect2(418,287,604,326),PANEL,20,true)
+		middle(localize("确认重新开始"),720,368,28,PAPER,head)
+		middle(localize("设备金、设备、图鉴和统计都会重置。"),720,429,18,LIGHT,null,552)
+		button(Rect2(467,495,240,62),localize("取消"),"confirm_new",false,1,20)
+		button(Rect2(733,495,240,62),localize("新游戏"),"fresh",0,2,20)
+
+func language_switch(g,x,y):
+	pill(Rect2(x-5,y-5,307,58),INK,13,true)
+	button(Rect2(x,y,145,48),"简体中文","language",false,4 if g.german else 1,18)
+	button(Rect2(x+152,y,145,48),"Deutsch","language",true,1 if g.german else 4,18)
+
 func pause_panel(g):
 	pill(Rect2(459,165,522,570),PANEL,20,true)
 	middle("Brotzeit",720,252,52,HONEY,logo)
 	if g.menu==4:
-		middle("清空这次试玩进度？",720,344,26,PAPER,head)
-		middle("设备金、设备、图鉴和统计都会重置。",720,395,18,MUTED)
-		button(Rect2(518,477,404,58),"取消","menu",1,1,21)
-		button(Rect2(518,556,404,58),"确认重新开始","reset",0,2,20)
+		middle(localize("清空这次试玩进度？"),720,344,26,PAPER,head)
+		middle(localize("设备金、设备、图鉴和统计都会重置。"),720,395,18,MUTED,null,464)
+		button(Rect2(518,477,404,58),localize("取消"),"menu",1,1,21)
+		button(Rect2(518,556,404,58),localize("确认重新开始"),"reset",0,2,20)
 		return
-	middle("暂停中    /    进度自动保存",720,296,17,MUTED)
-	button(Rect2(518,346,404,58),"继续锯面包","menu",0,1,21)
-	button(Rect2(518,421,404,54),"切换全屏    F","fullscreen")
-	button(Rect2(518,492,196,54),"总音效   关" if g.sfx.muted else "总音效   开","sound",0,0 if g.sfx.muted else 3)
-	button(Rect2(726,492,196,54),"切片奖励音   开" if g.reward_sound else "切片奖励音   关","reward",0,3 if g.reward_sound else 0,17)
-	button(Rect2(518,563,404,54),"重新开始","menu",4)
-	button(Rect2(518,634,404,54),"保存并退出","quit")
+	middle(localize("暂停中    /    进度自动保存"),720,296,17,MUTED)
+	button(Rect2(518,346,404,58),localize("继续锯面包"),"menu",0,1,21)
+	button(Rect2(518,421,404,54),localize("切换全屏    F"),"fullscreen")
+	button(Rect2(518,492,196,54),localize("总音效   关") if g.sfx.muted else localize("总音效   开"),"sound",0,0 if g.sfx.muted else 3)
+	button(Rect2(726,492,196,54),localize("切片奖励音   开") if g.reward_sound else localize("切片奖励音   关"),"reward",0,3 if g.reward_sound else 0,17)
+	button(Rect2(518,563,196,54),localize("重新开始"),"menu",4)
+	button(Rect2(726,563,196,54),"简体中文" if g.german else "Deutsch","language",not g.german)
+	if g.get_tree().current_scene==g:
+		button(Rect2(518,634,196,54),localize("主菜单"),"home")
+		button(Rect2(726,634,196,54),localize("保存并退出"),"quit")
+	else:button(Rect2(518,634,404,54),localize("保存并退出"),"quit")
 
 func shop(g):
 	pill(Rect2(236,85,968,730),PANEL,20,true)
 	var tabs=[2,3,g.STATS]
 	for i in tabs.size():
-		button(Rect2(275+151*i,120,143,54),["升级工坊","收藏图鉴","经营统计"][i],"menu",tabs[i],1 if g.menu==tabs[i] else 4,20)
-	text("设备金",905,154,17,MUTED)
-	text(g.euros(g.money),969,157,27,HONEY,small)
+		button(Rect2(275+151*i,120,143,54),[localize("升级工坊"),localize("收藏图鉴"),localize("经营统计")][i],"menu",tabs[i],1 if g.menu==tabs[i] else 4,20)
+	text(localize("设备金"),877,154,17,MUTED)
+	text(g.euros(g.money),957,157,27,HONEY,small,153)
 	var hot=tap(Rect2(1115,119,56,56),"menu",0)
 	cross(Vector2(1143,147),HONEY if hot else PAPER)
 	line(Vector2(275,199),Vector2(1165,199),LOW,1.4)
@@ -633,44 +692,48 @@ func shop(g):
 	if g.menu==3:
 		collection(g)
 		return
-	var mode=["一级 · 手选标签，机器贴齐","已可贴齐   →   二级 · 自动选标并贴齐","二级 · 套袋后自动选标并贴齐"][g.levels[4]]
-	var details=["所有手动刀具每级增加 8% 切深","每级增加 %d%% 设备金"%g.Ticket.PACK_PERCENT,"调好厚度再启动，升级提高切片速度","切完自动备袋并套好",mode]
+	var mode=[localize("一级 · 手选标签，机器贴齐"),localize("已可贴齐   →   二级 · 自动选标并贴齐"),localize("二级 · 套袋后自动选标并贴齐")][g.levels[4]]
+	var details=[localize("所有手动刀具每级增加 8% 切深"),localize("每级增加 %d%% 设备金")%g.Ticket.PACK_PERCENT,localize("调好厚度再启动，升级提高切片速度"),localize("切完自动备袋并套好"),mode]
 	for i in 5:
 		var y=198+i*98
 		var cost=g.price(i)
-		var title=g.NAMES[i]
+		var title=localize(g.NAMES[i])
 		var at=Vector2(314,y+52)
 		pill(Rect2(280,y+19,68,68),INK,14)
 		if i<4:shop_icon(i,at,HONEY)
 		else:
 			draw_rect(Rect2(at-Vector2(20,14),Vector2(40,28)),HONEY,false,2)
 			ear(at,0.53,HONEY)
-		text(title,373,y+44,22,PAPER,head)
+		text(title,373,y+44,22,PAPER,head,212)
 		if g.PRICES[i].size()>1:
 			for level in g.PRICES[i].size():
-				pill(Rect2(512+level*25,y+32,20,7),HONEY if level<g.levels[i] else LOW,3)
-			if i<2 and g.levels[i]:text("+%d%%"%(g.levels[i]*[8,g.Ticket.PACK_PERCENT][i]),603,y+43,17,HONEY,mono)
-		text(details[i],373,y+77,17,MUTED)
+				pill(Rect2(598+level*25,y+32,20,7),HONEY if level<g.levels[i] else LOW,3)
+			if i<2 and g.levels[i]:text("+%d%%"%(g.levels[i]*[8,g.Ticket.PACK_PERCENT][i]),688,y+43,17,HONEY,mono)
+		text(details[i],373,y+77,17,MUTED,null,414)
 		if i>=2 and g.levels[i]:
 			var active=[false,false,g.motor,g.robot,g.labeling][i]
-			button(Rect2(801,y+29,126,49),"已开启" if active else "已暂停","toggle",i,3 if active else 0,17)
+			button(Rect2(801,y+29,126,49),localize("已开启") if active else localize("已暂停"),"toggle",i,3 if active else 0,17)
 		if cost>0:
-			button(Rect2(942,y+29,216,49),("升级" if g.levels[i] or i==0 else "购买")+"   "+g.euros(cost),"buy",i,1 if g.money>=cost else 4,17)
-		else:middle("已满级" if g.PRICES[i].size()>1 else "已安装",1050,y+60,18,MUTED)
+			button(Rect2(942,y+29,216,49),(localize("升级") if g.levels[i] or i==0 else localize("购买"))+"   "+g.euros(cost),"buy",i,1 if g.money>=cost else 4,17)
+		else:middle(localize("已满级") if g.PRICES[i].size()>1 else localize("已安装"),1050,y+60,18,MUTED)
 		line(Vector2(280,y+100),Vector2(1160,y+100),LOW,1)
 	var inbox=g.inbox
 	pill(Rect2(280,707,68,68),INK,14)
 	ring(Vector2(314,741),18,HONEY,2.4)
 	line(Vector2(314,727),Vector2(314,742),HONEY,2.5)
 	line(Vector2(314,742),Vector2(325,747),HONEY,2.5)
-	text("街区宣传",373,735,22,PAPER,head)
+	text(localize("街区宣传"),373,735,22,PAPER,head)
 	for i in 3:pill(Rect2(512+i*25,723,20,7),HONEY if i<inbox.level else LOW,3)
-	var rate=inbox.RATE_TEXT[inbox.level]
-	if inbox.cost()>0:rate+=" → "+inbox.RATE_TEXT[inbox.level+1]
-	text("散客间隔  "+rate+"    ·    供货同步提速",373,768,17,MUTED)
+	var rate=localize(inbox.RATE_TEXT[inbox.level])
+	if inbox.cost()>0:rate+=" → "+localize(inbox.RATE_TEXT[inbox.level+1])
+	text(localize("散客间隔  ")+rate+localize("    ·    供货同步提速"),373,768,17,MUTED,null,553)
 	if inbox.cost()>0:
-		button(Rect2(942,717,216,49),"宣传   "+g.euros(inbox.cost()),"advertise",0,1 if g.money>=inbox.cost() else 4,17)
-	else:middle("已满级",1050,750,18,MUTED,head)
+		button(Rect2(942,717,216,49),localize("宣传   ")+g.euros(inbox.cost()),"advertise",0,1 if g.money>=inbox.cost() else 4,17)
+	else:middle(localize("已满级"),1050,750,18,MUTED,head)
+
+func order_unit(g,kind,value):
+	if kind!=0:return localize("袋")
+	return "Auftrag" if g.german and value==1 else localize("单")
 
 func statistics(g):
 	var s=g.supply
@@ -680,29 +743,29 @@ func statistics(g):
 	for i in 3:
 		var x=278+300*i
 		pill(Rect2(x,231,286,148),INK,13)
-		text(["已完成订单","已制作","已交付"][i],x+24,276,19,LIGHT,head)
+		text([localize("已完成订单"),localize("已制作"),localize("已交付")][i],x+24,276,19,LIGHT,head)
 		var value=str(totals[i])
 		text(value,x+22,346,45,HONEY,small)
 		var w=small.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,45).x
-		text("单" if i==0 else "袋",x+34+w,345,18,MUTED,head)
+		text(order_unit(g,i,totals[i]),x+34+w,345,18,MUTED,head)
 	var groups=[
-		[["前台已完成",s.retail_orders],["供货已交付",s.batches],["超时取消",s.cancelled_orders]],
-		[["满分",s.perfect_bags],["已装好，待交付",waiting],["退回重做",s.returned_bags]]
+		[[localize("前台已完成"),s.retail_orders],[localize("供货已交付"),s.batches],[localize("超时取消"),s.cancelled_orders]],
+		[[localize("满分"),s.perfect_bags],[localize("已装好，待交付"),waiting],[localize("退回重做"),s.returned_bags]]
 	]
 	for i in 2:
 		var x=278+454*i
-		text(["订单明细","装袋明细"][i],x,449,23,PAPER,head)
+		text([localize("订单明细"),localize("装袋明细")][i],x,449,23,PAPER,head)
 		for j in 3:
 			var row=groups[i][j]
 			var y=474+j*70
 			line(Vector2(x,y),Vector2(x+430,y),LOW,1.)
 			text(row[0],x+2,y+44,19,LIGHT,head)
-			var value="%d %s"%[row[1],"单" if i==0 else "袋"]
+			var value="%d %s"%[row[1],order_unit(g,i,row[1])]
 			var w=head.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
 			text(value,x+428-w,y+45,21,HONEY if i==1 and j==0 else PAPER,head)
-	text("生产线按各品种的样袋评分，逐袋计入统计。",278,728,17,MUTED)
+	text(localize("生产线按各品种的样袋评分，逐袋计入统计。"),278,728,17,MUTED)
 	if s.partial_history:
-		text("旧存档的满分、退回和取消次数从更新后开始记录。",278,763,17,MUTED)
+		text(localize("旧存档的满分、退回和取消次数从更新后开始记录。"),278,763,17,MUTED)
 
 func collection(g):
 	var seen=0
@@ -718,7 +781,7 @@ func collection(g):
 		var hot=tap(r,"category",i)
 		var color=HONEY if i==category else (PAPER if hot else MUTED)
 		if hot or i==category:pill(r,Color("263a4b"),9)
-		middle(["可切物品","刀具","砧板"][i],x+115,246,19,color,head)
+		middle([localize("可切物品"),localize("刀具"),localize("砧板")][i],x+115,246,19,color,head)
 		text("%d / %d"%[counts[i],totals[i]],x+177,245,16,color,mono)
 		if i==category:pill(Rect2(x+12,261,266,3),HONEY,1)
 	match category:
@@ -727,41 +790,41 @@ func collection(g):
 		2:board_collection(g)
 
 func food_collection(g):
-	text("面包",278,308,19,PAPER,head)
+	text(localize("面包"),278,308,19,PAPER,head)
 	for i in 4:
 		var x=276+225*i
 		var unlocked=g.supply.shipped>=g.NEED[i]
 		pill(Rect2(x,325,213,223),INK,13)
 		draw_texture_rect(trays[i],Rect2(x+8,326,197,112),false,Color.WHITE if unlocked else Color("94a3b2"))
 		middle(g.DE[i],x+106,461,21,PAPER,logo)
-		middle(g.CN[i],x+106,490,16,MUTED)
-		if unlocked:middle("手动满分  "+g.euros(g.Ticket.full_price(i,g.levels[1])),x+106,526,17,HONEY,head)
-		else:middle("尚未解锁",x+106,526,17,MUTED)
-	text("意外来料",278,592,19,PAPER,head)
+		middle(subtitle(g,i),x+106,490,16,MUTED)
+		if unlocked:middle(localize("手动满分  ")+g.euros(g.Ticket.full_price(i,g.levels[1])),x+106,526,17,HONEY,head)
+		else:middle(localize("尚未解锁"),x+106,526,17,MUTED)
+	text(localize("意外来料"),278,592,19,PAPER,head)
 	for i in g.found.size():
 		var x=276+i*180
 		var id=i+g.NEED.size()
 		pill(Rect2(x,609,168,166),INK,13)
 		if g.found[i]:
 			draw_texture_rect(trays[id],Rect2(x+3,607,162,92),false)
-			middle(g.CN[id],x+84,711,17,PAPER,head)
-			middle("满分 "+g.euros(g.Ticket.full_price(id,g.levels[1])),x+84,736,15,HONEY,head)
-			middle("已装 %d 袋"%g.found[i],x+84,760,15,MUTED)
+			middle(localize(g.CN[id]),x+84,711,17,PAPER,head)
+			middle(localize("满分 ")+g.euros(g.Ticket.full_price(id,g.levels[1])),x+84,736,15,HONEY,head)
+			middle(localize("已装 %d 袋")%g.found[i],x+84,760,15,MUTED)
 		else:
 			middle("?",x+84,689,48,LOW,logo)
-			middle("尚未发现",x+84,729,16,MUTED)
+			middle(localize("尚未发现"),x+84,729,16,MUTED)
 
 func gear_button(g,i,r):
 	var owned=g.owned_tools[i] if category==1 else g.owned_boards[i]
 	var active=(g.tool==i and not g.motor) if category==1 else g.board_id==i
 	if active:
 		pill(r,Color("25564f"),9)
-		middle("使用中",r.get_center().x,r.get_center().y+6,18,Color("c0f1d0"),head)
+		middle(localize("使用中"),r.get_center().x,r.get_center().y+6,18,Color("c0f1d0"),head)
 	elif owned:
-		button(r,"换用","gear",[category,i],0,18)
+		button(r,localize("换用"),"gear",[category,i],0,18)
 	else:
 		var cost=g.GEAR_COST[category][i]
-		button(r,"解锁   "+g.euros(cost),"gear",[category,i],1 if g.money>=cost else 4,17)
+		button(r,localize("解锁   ")+g.euros(cost),"gear",[category,i],1 if g.money>=cost else 4,17)
 
 func tool_collection(g):
 	for i in 3:
@@ -774,8 +837,8 @@ func tool_collection(g):
 		draw_set_transform(Vector2(x+[127,137,141][i],403),-0.49)
 		draw_texture_rect(blades[i],Rect2(-144,-82,288,164),false)
 		draw_set_transform(Vector2.ZERO,0)
-		middle(g.TOOLS[i],x+144,565,24,PAPER,head)
-		middle("基础切深   × %.2f"%g.CUT_POWER[i],x+144,606,18,MUTED)
+		middle(localize(g.TOOLS[i]),x+144,565,24,PAPER,head)
+		middle((localize("基础切深   × %.2f")%g.CUT_POWER[i]).replace(".","," if g.german else "."),x+144,606,18,MUTED)
 		for j in 3:pill(Rect2(x+103+j*29,630,24,5),tint if j<=i else LOW,2)
 		gear_button(g,i,Rect2(x+22,671,244,52))
 
@@ -787,8 +850,8 @@ func board_collection(g):
 		pill(Rect2(x+10,y+10,219,205),Color("304749") if i==g.board_id else Color("2a3b4b"),10)
 		text("0%d"%(i+1),x+27,y+45,18,MUTED,mono)
 		draw_texture_rect(boards[i],Rect2(x-7,y+44,244,139),false)
-		middle(g.BOARDS[i],x+334,y+73,21,PAPER,head)
-		middle(["浅色枫木","端纹胡桃木","双色树脂","金边深色岩板"][i],x+334,y+108,16,MUTED)
+		middle(localize(g.BOARDS[i]),x+334,y+73,21,PAPER,head,187)
+		middle([localize("浅色枫木"),localize("端纹胡桃木"),localize("双色树脂"),localize("金边深色岩板")][i],x+334,y+108,16,MUTED,null,185)
 		gear_button(g,i,Rect2(x+245,y+141,175,49))
 
 func hit(at):
@@ -800,6 +863,11 @@ func hit(at):
 		if not b[0].has_point(at):continue
 		var arg=b[2]
 		match b[1]:
+			"play":g.play_game()
+			"confirm_new":g.confirm_new=arg;hitboxes.clear();queue_redraw()
+			"fresh":g.play_game(true)
+			"home":g.save();get_tree().reload_current_scene()
+			"language":g.set_language(arg,true);hitboxes.clear()
 			"menu":g.open_menu(arg)
 			"accept":g.accept_letter()
 			"expand":g.expand_line()
@@ -853,20 +921,20 @@ func brief(g):
 	text("01   /   BACKSTUBE" if first else ("03   /   EILAUFTRAG" if big else "02   /   LIEFERUNG"),778,y+64,17,red,mono)
 	for pos in [100,405]:
 		draw_dashed_line(Vector2(433,y+pos),Vector2(1007,y+pos),Color("a78b6e"),1.4,6)
-	var title="后厨第一天" if first else ("一封加急传真" if big else "第一笔批量订单")
+	var title=localize("后厨第一天") if first else (localize("一封加急传真") if big else localize("第一笔批量订单"))
 	text(title,437,y+168,34,print_color,head)
 	var lines=[]
 	if first:
-		lines=["爸爸烤面包，妈妈在前台收银。","你负责切。这是你的刀。","前台的小票来了。第一位客人只要一袋。"]
+		lines=[localize("爸爸烤面包，妈妈在前台收银。"),localize("你负责切。这是你的刀。"),localize("前台的小票来了。第一位客人只要一袋。")]
 	elif big:
-		lines=["“上次的面包很受欢迎，还是每家十袋。”","“对了，这次是全部一百家门店。”","总部附了一页收货地址。还有九页。"]
+		lines=[localize("“上次的面包很受欢迎，还是每家十袋。”"),localize("“对了，这次是全部一百家门店。”"),localize("总部附了一页收货地址。还有九页。")]
 	else:
-		lines=["街角的超市想试卖咱家的面包。","妈妈已经替你答应了。","先装五袋，再去仓库叫车发货。"]
+		lines=[localize("街角的超市想试卖咱家的面包。"),localize("妈妈已经替你答应了。"),localize("先装五袋，再去仓库叫车发货。")]
 	for i in 3:
-		text(lines[i],438,y+231+i*53,23,red if i==1 else print_color,head if i==1 else g.font)
-	text("第一袋满分，存下 €0.50 设备金" if first else ("100 家门店   ×   10 袋   =   1,000 袋" if big else "Q 切换小票    ·    W 进仓库"),438,y+454,17,print_color,head)
+		text(lines[i],438,y+231+i*53,23,red if i==1 else print_color,head if i==1 else body,563)
+	text(localize("第一袋满分，存下 €0.50 设备金") if first else (localize("100 家门店   ×   10 袋   =   1,000 袋") if big else localize("Q 切换小票    ·    W 进仓库")),438,y+454,17,print_color,head,325)
 	text("B R O T Z E I T     ·     0 %d"%(1 if first else (3 if big else 2)),438,y+489,14,red,mono)
-	button(Rect2(775,y+435,230,71),"开工" if first else "接下订单","accept",0,1,24)
+	button(Rect2(775,y+435,230,71),localize("开工") if first else localize("接下订单"),"accept",0,1,24)
 
 func warehouse_panel(g):
 	var s=g.supply
@@ -880,31 +948,31 @@ func warehouse_panel(g):
 	draw_texture_rect(botfade,Rect2(0,742,1440,158),false)
 	text("Brotzeit",53,74,43,PAPER,logo)
 	line(Vector2(262,42),Vector2(262,76),Color("ffffff66"),1.5)
-	text("发货仓",289,71,27,PAPER,head)
+	text(localize("发货仓"),289,71,27,PAPER,head)
 	text("V E R S A N D     /     A",54,111,15,HONEY,mono)
 	pill(Rect2(665,32,217,76),Color("142635e8"),11)
 	crate_icon(Vector2(695,70),HONEY)
 	order_counts(s,730,70,134)
 	pill(Rect2(42,806,831,60),Color("0e1e2deb"),10)
-	text("A 区",65,844,19,HONEY,head)
-	text("每箱 %d 袋"%info.per,150,844,18,PAPER,head)
-	text("%d / 20 箱已装满"%floori(float(info.count)/info.per),318,844,18,PAPER,head)
+	text(localize("A 区"),65,844,19,HONEY,head)
+	text(localize("每箱 %d 袋")%info.per,150,844,18,PAPER,head)
+	text(localize("%d / 20 箱已装满")%floori(float(info.count)/info.per),318,844,18,PAPER,head)
 	var partial=info.count%info.per
-	middle("箱内    %d / %d"%[partial,info.per] if info.count<info.goal else "本区已装满",735,844,17,green if partial else MUTED,head)
+	middle(localize("箱内    %d / %d")%[partial,info.per] if info.count<info.goal else localize("本区已装满"),735,844,17,green if partial else MUTED,head)
 	var x=979
 	pill(Rect2(938,34,463,832),PANEL,20,true)
 	if winning:
 		victory(g,x)
 		return
-	text(info.title if s.ready.is_empty() else "待发货",x,106,28,PAPER,head)
+	text(localize(info.title) if s.ready.is_empty() else localize("待发货"),x,106,28,PAPER,head)
 	if tap(Rect2(1317,65,58,58),"menu",0):gold_color=ORANGE
 	else:gold_color=PAPER
 	cross(Vector2(1346,94),gold_color)
 	if s.ready.is_empty():
-		text("100 家门店   ·   每店 10 袋" if info.goal==s.LARGE else "仓内存货   ·   仅供货订单",x,152,16,MUTED)
+		text(localize("100 家门店   ·   每店 10 袋") if info.goal==s.LARGE else localize("仓内存货   ·   仅供货订单"),x,152,16,MUTED)
 		text("%d"%info.count,x,217,48,HONEY,small)
 		var offset=small.get_string_size(str(info.count),HORIZONTAL_ALIGNMENT_LEFT,-1,48).x
-		text("/  %d 袋"%info.goal,x+offset+15,215,22,PAPER,head)
+		text(localize("/  %d 袋")%info.goal,x+offset+15,215,22,PAPER,head)
 		pill(Rect2(x,242,380,10),LOW,5)
 		if info.count>0:pill(Rect2(x,242,380*info.count/float(info.goal),10),HONEY,5)
 	else:
@@ -912,66 +980,66 @@ func warehouse_panel(g):
 			var batch=s.ready[i]
 			var y=126+i*52
 			text("#%04d"%batch.id,x,y+28,17,PAPER,mono)
-			text("%d 袋"%batch.qty,x+73,y+28,16,LIGHT,head)
-			text(g.euros(batch.value),x+148,y+28,17,HONEY,small)
-			if batch.id==g.loading_id():middle("装箱中",x+315,y+28,17,MUTED)
-			else:button(Rect2(x+250,y,130,42),"叫车发货","dispatch",batch.id,1,18)
+			text(localize("%d 袋")%batch.qty,x+73,y+28,16,LIGHT,head,68)
+			text(g.euros(batch.value),x+148,y+28,17,HONEY,small,96)
+			if batch.id==g.loading_id():middle(localize("装箱中"),x+315,y+28,17,MUTED)
+			else:button(Rect2(x+250,y,130,42),localize("叫车发货"),"dispatch",batch.id,1,18)
 	line(Vector2(x,288),Vector2(x+380,288),LOW,1)
 	var active=not job.is_empty()
-	text("自动生产线  Lv.%d"%s.level if s.level else "手工装箱",x,338,23,PAPER,head)
-	middle("生产中" if active else ("待机" if s.level else "工作台"),1318,337,18,green if active else MUTED,head)
+	text(localize("自动生产线  Lv.%d")%s.level if s.level else localize("手工装箱"),x,338,23,PAPER,head)
+	middle(localize("生产中") if active else (localize("待机") if s.level else localize("工作台")),1318,337,18,green if active else MUTED,head)
 	pill(Rect2(x,362,380,164),INK,11)
 	if active:
-		text("#%04d    %s    %d mm"%[job.id,g.CN[job.item],job.width],x+17,402,17,PAPER,head)
-		text("%d / %d 袋"%[job.done,job.qty],x+17,449,23,green,head)
+		text("#%04d    %s    %d mm"%[job.id,localize(g.CN[job.item]),job.width],x+17,402,17,PAPER,head,343)
+		text(localize("%d / %d 袋")%[job.done,job.qty],x+17,449,23,green,head,245)
 		var time_left=ceili((job.qty-job.done-s.credit)/s.rate())
-		text("约 %d 秒"%time_left,x+269,447,17,MUTED)
-		text("设备金  "+g.euros(job.value),x+17,496,17,MUTED)
-		text("排队  %d 批"%maxi(0,s.jobs.size()-1),x+258,496,17,MUTED)
+		text(localize("约 %d 秒")%time_left,x+269,447,17,MUTED)
+		text(localize("设备金  ")+g.euros(job.value),x+17,496,17,MUTED)
+		text(localize("排队  %d 批")%maxi(0,s.jobs.size()-1),x+258,496,17,MUTED)
 	elif pending:
-		text("供货单   #%04d"%pending.number,x+17,400,19,PAPER,head)
-		text("%d / %d 袋"%[pending.packed(),pending.qty],x+17,445,23,HONEY,head)
-		text("每款各做一袋，剩余交给生产线" if s.use_line(pending) else "逐袋装箱，备齐后叫车发货",x+17,490,18,MUTED)
+		text(localize("供货单   #%04d")%pending.number,x+17,400,19,PAPER,head)
+		text(localize("%d / %d 袋")%[pending.packed(),pending.qty],x+17,445,23,HONEY,head)
+		text(localize("每款各做一袋，剩余交给生产线") if s.use_line(pending) else localize("逐袋装箱，备齐后叫车发货"),x+17,490,18,MUTED,null,347)
 	elif s.ready.size():
 		var count=0
 		for batch in s.ready:count+=batch.qty
-		middle("已备齐   %d 单   ·   %d 袋"%[s.ready.size(),count],1169,435,22,green,head)
-		middle("叫车发货后结算设备金",1169,476,17,MUTED)
+		middle(localize("已备齐   %d 单   ·   %d 袋")%[s.ready.size(),count],1169,435,22,green,head)
+		middle(localize("叫车发货后结算设备金"),1169,476,17,MUTED)
 	elif not s.last.is_empty():
-		middle("已交付   #%04d   ·   %d 袋"%[s.last.id,s.last.qty],1169,438,21,PAPER,head)
-		middle("设备金   "+g.euros(s.last.value),1169,478,16,MUTED)
+		middle(localize("已交付   #%04d   ·   %d 袋")%[s.last.id,s.last.qty],1169,438,21,PAPER,head)
+		middle(localize("设备金   ")+g.euros(s.last.value),1169,478,16,MUTED)
 	if not s.batches:
-		text("首单交齐后，可以购买生产线。",x,576,18,MUTED)
-		middle("购置生产线   "+g.euros(s.price()),1169,634,19,MUTED,head)
+		text(localize("首单交齐后，可以购买生产线。"),x,576,18,MUTED)
+		middle(localize("购置生产线   ")+g.euros(s.price()),1169,634,19,MUTED,head)
 	else:
-		var action="产能翻倍" if s.level else "购置生产线"
-		text("%d 条并联   ·   每分钟 %d 袋"%[s.rate(),s.rate()*60] if s.level else "每款各做一袋，其余自动生产",x,576,18,PAPER,head)
+		var action=localize("产能翻倍") if s.level else localize("购置生产线")
+		text(localize("%d 条并联   ·   每分钟 %d 袋")%[s.rate(),s.rate()*60] if s.level else localize("每款各做一袋，其余自动生产"),x,576,18,PAPER,head)
 		if s.price()>0:
 			button(Rect2(x,600,380,55),action+"     "+g.euros(s.price()),"expand",0,1 if g.money>=s.price() else 0)
-		else:middle("产线已满级",1169,634,18,green,head)
+		else:middle(localize("产线已满级"),1169,634,18,green,head)
 	line(Vector2(x,685),Vector2(x+380,685),LOW,1)
-	text("可用设备金",x,730,18,MUTED)
+	text(localize("可用设备金"),x,730,18,MUTED)
 	text(g.euros(g.money),1191,731,22,HONEY,small)
-	button(Rect2(x,760,380,68),"继续接散单" if s.status==s.RUNNING else "返回工作台    W","menu",0,1,21)
+	button(Rect2(x,760,380,68),localize("继续接散单") if s.status==s.RUNNING else localize("返回工作台    W"),"menu",0,1,21)
 
 func victory(g,x):
 	var job=g.supply.contract
 	text("L I E F E R S C H E I N",x,102,18,HONEY,mono)
-	text("千袋专单已签收",x,167,34,PAPER,head)
+	text(localize("千袋专单已签收"),x,167,34,PAPER,head,380)
 	pill(Rect2(x,213,380,386),PAPER,6,true)
 	middle("Brotzeit",1169,277,36,INK,logo)
 	draw_dashed_line(Vector2(x+18,303),Vector2(x+362,303),Color("927e65"),1.5,5)
-	middle(g.CN[job.item]+"    %d mm"%job.width,1169,350,21,INK,head)
-	middle("1,000  /  1,000 袋",1169,405,28,INK,head)
-	middle("设备金    "+g.euros(job.value),1169,454,23,INK,head)
+	middle(localize(g.CN[job.item])+"    %d mm"%job.width,1169,350,21,INK,head)
+	middle(localize("1,000  /  1,000 袋"),1169,405,28,INK,head)
+	middle(localize("设备金    ")+g.euros(job.value),1169,454,23,INK,head)
 	draw_set_transform(Vector2(1169,526),-.072)
 	draw_rect(Rect2(-113,-34,226,68),Color("187059"),false,3)
 	draw_rect(Rect2(-107,-28,214,56),Color("187059"),false,1)
-	middle("全 数 交 付",0,9,25,Color("187059"),head)
+	middle(localize("全 数 交 付"),0,9,25,Color("187059"),head,145)
 	draw_set_transform(Vector2.ZERO,0)
-	text("从一把面包刀，到整仓的面包。",x,675,21,PAPER,head)
-	text("已完成主线，工坊可以继续营业。",x,713,17,MUTED)
-	button(Rect2(x,760,380,68),"收好回单，继续营业","accept",0,1,21)
+	text(localize("从一把面包刀，到整仓的面包。"),x,675,21,PAPER,head)
+	text(localize("已完成主线，工坊可以继续营业。"),x,713,17,MUTED)
+	button(Rect2(x,760,380,68),localize("收好回单，继续营业"),"accept",0,1,21)
 
 func taproom(g):
 	var pub=g.pub
@@ -980,48 +1048,48 @@ func taproom(g):
 	text("Brotzeit",54,87,46,PAPER,logo)
 	text("P A U S E N R A U M    /    0,0 %",56,124,15,HONEY,mono)
 	pill(Rect2(45,180,368,407),Color("0f202af4"),18,true)
-	text("无酒精小麦啤酒",76,239,29,PAPER,head)
-	text("让泡沫顶刚好碰到金线。",76,281,18,MUTED)
+	text(localize("无酒精小麦啤酒"),76,239,29,PAPER,head,302)
+	text(localize("让泡沫顶刚好碰到金线。"),76,281,18,MUTED)
 	line(Vector2(76,306),Vector2(380,306),LOW,1)
 	var drinking=pub.stage==pub.DRINKING
 	var done=pub.stage==pub.SCORED or drinking
 	text("%d"%pub.score if done else "–",75,387,61,HONEY,small)
 	text("/ 100",195,380,21,MUTED,small)
-	text("最佳  %d"%g.pub_best,292,380,18,PAPER,head)
-	var message="松手后泡沫还会再涨一点。"
-	if drinking:message="咕嘟" + "，咕嘟".repeat(maxi(0,pub.sip.next_sound-1)) + "……"
-	elif done:message=pub.verdict
-	elif pub.stage==pub.FLOWING:message="稳住，泡沫要上来了……"
-	elif pub.stage==pub.SETTLING:message="等泡沫站稳。"
-	text(message,76,451,20,PAPER,head)
+	text(localize("最佳  %d")%g.pub_best,276,380,18,PAPER,head,107)
+	var message=localize("松手后泡沫还会再涨一点。")
+	if drinking:message=localize("咕嘟") + localize("，咕嘟").repeat(maxi(0,pub.sip.next_sound-1)) + "……"
+	elif done:message=localize(pub.verdict)
+	elif pub.stage==pub.FLOWING:message=localize("稳住，泡沫要上来了……")
+	elif pub.stage==pub.SETTLING:message=localize("等泡沫站稳。")
+	text(message,76,451,20,PAPER,head,303)
 	line(Vector2(76,486),Vector2(380,486),LOW,1)
-	text("累计喝完",76,549,20,MUTED,head)
-	text("%d 杯"%g.pub_drinks,255,549,26,HONEY,head)
+	text(localize("累计喝完"),76,549,20,MUTED,head)
+	text(localize("%d 杯")%g.pub_drinks,255,549,26,HONEY,head)
 	if not drinking:
 		var marker=pub.cam.unproject_position(pub.to_global(Vector3(0,pub.BASE+pub.HEIGHT*pub.MARK,.63)))
 		line(Vector2(513,marker.y),Vector2(615,marker.y),HONEY,2)
 		draw_colored_polygon(PackedVector2Array([Vector2(615,marker.y-6),Vector2(625,marker.y),Vector2(615,marker.y+6)]),HONEY)
 		text("0,5 L",514,marker.y-12,16,PAPER,mono)
-		var action="举杯喝掉" if done else "按住接酒"
-		if pub.stage==pub.FLOWING:action="松手停下"
-		if pub.stage==pub.SETTLING:action="等一下…"
+		var action=localize("举杯喝掉") if done else localize("按住接酒")
+		if pub.stage==pub.FLOWING:action=localize("松手停下")
+		if pub.stage==pub.SETTLING:action=localize("等一下…")
 		tap(Rect2(555,0,330,814),"pour")
-		button(Rect2(560,814,320,62),action+"    空格","pour",0,1,22)
+		button(Rect2(560,814,320,62),action+localize("    空格"),"pour",0,1,22)
 	pill(Rect2(1030,48,360,195),PANEL,15,true)
-	text("后厨",1056,93,22,PAPER,head)
-	text("排队  %d 单"%g.inbox.pending.size(),1256,93,17,HONEY,head)
-	var current="下张小票约 %d 秒"%maxi(1,g.inbox.next_in(g.supply))
+	text(localize("后厨"),1056,93,22,PAPER,head,188)
+	text(localize("排队  %d 单")%g.inbox.pending.size(),1256,93,17,HONEY,head)
+	var current=localize("下张小票约 %d 秒")%maxi(1,g.inbox.next_in(g.supply))
 	if g.state==g.ORDER:
-		current=("供货" if g.ticket.wholesale else "前台")+"  #%04d  ·  %d 袋"%[g.ticket.number,g.ticket.qty]
+		current=(localize("供货") if g.ticket.wholesale else localize("前台"))+localize("  #%04d  ·  %d 袋")%[g.ticket.number,g.ticket.qty]
 		if g.ticket.patience>0:current+="    "+clock_text(g.ticket.patience)
-	if g.state==g.CUT and g.auto_cut():current="切片机正在工作   %d / %d"%[g.cutn,g.pieces.size()]
-	if g.state==g.BAG:current="正在套袋"
-	if g.state==g.LABEL:current="正在自动贴标" if g.auto_label() else "切好了，等你回去贴标签。"
-	if g.state in [g.SEAL,g.MOVE]:current="正在交单"
-	text(current,1056,146,18,PAPER,head)
+	if g.state==g.CUT and g.auto_cut():current=localize("切片机正在工作   %d / %d")%[g.cutn,g.pieces.size()]
+	if g.state==g.BAG:current=localize("正在套袋")
+	if g.state==g.LABEL:current=localize("正在自动贴标") if g.auto_label() else localize("切好了，等你回去贴标签。")
+	if g.state in [g.SEAL,g.MOVE]:current=localize("正在交单")
+	text(current,1056,146,18,PAPER,head,311)
 	var job=g.supply.active()
-	var progress="生产线待机" if g.supply.level else "后厨休息室   ·   员工专用"
-	if not job.is_empty():progress="生产中    %d / %d 袋"%[job.done,job.qty]
+	var progress=localize("生产线待机") if g.supply.level else localize("后厨休息室   ·   员工专用")
+	if not job.is_empty():progress=localize("生产中    %d / %d 袋")%[job.done,job.qty]
 	if g.notice_age>0:progress=g.batch_notice
-	text(progress,1056,204,16,MUTED,head)
-	button(Rect2(1100,814,290,62),"回工作台    H","menu",0,0,21)
+	text(progress,1056,204,16,MUTED,head,311)
+	button(Rect2(1100,814,290,62),localize("回工作台    H"),"menu",0,0,21)

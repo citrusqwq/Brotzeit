@@ -1115,11 +1115,11 @@ func unit_test():
 	order.item=0
 	order.width=12
 	var full_pay=order.grade(0,[12,12,12],0,true,false,0)
-	assert(full_pay==50 and g.euros(full_pay)=="€0.50")
+	assert(full_pay==50 and g.euros(full_pay)==("0,50 €" if g.german else "€0.50"))
 	for tier in 4:
 		assert(order.grade(0,[12],0,true,false,tier)==[50,60,70,80][tier])
 		assert(order.grade(0,[12],0,true,true,tier)==[48,57,67,76][tier])
-	assert(g.euros(0)=="€0.00" and g.euros(1001)=="€10.01")
+	assert(g.euros(0)==("0,00 €" if g.german else "€0.00") and g.euros(1001)==("10,01 €" if g.german else "€10.01"))
 	for n in 16:
 		var a=n&1!=0
 		var b=n&2!=0
@@ -1216,12 +1216,50 @@ func bag_test():
 	g.reset_game()
 	print("BAGS PASS: prepare button, unprepared drag, resume, drag, mid-bag upgrade, automatic bag, short sleeve and keyboard")
 
+func home_test():
+	g.sfx.muted=true
+	assert(get_tree().current_scene==g)
+	assert(g.menu==g.HOME and not g.serial and not g.has_save)
+	run(5)
+	assert(not g.serial and not g.inbox.pending.size())
+	await shot("home")
+	var lang=g.german
+	click(Vector2(1150 if lang else 1310,76))
+	assert(lang!=g.german)
+	g.has_save=true
+	await shot("home-continue")
+	click_control("confirm_new")
+	await shot("home-confirm")
+	assert(g.confirm_new)
+	click_control("confirm_new")
+	assert(not g.confirm_new and not g.serial)
+	g.has_save=false
+	await shot("home-alt")
+	click_control("play")
+	assert(g.menu==g.BRIEF and g.serial==1)
+	run(1.)
+	await shot("home-intro")
+	click_control("accept")
+	run(2.)
+	assert(g.state==g.CUT)
+	g.open_menu(1)
+	await shot("home-pause")
+	click_control("language")
+	assert(lang==g.german)
+	g.open_menu(0)
+	assert(g.state==g.CUT and g.serial==1)
+	print("HOME PASS: frozen time, language, cancel, first brief, workbench and pause")
+
 func start(scene):
 	g=scene
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("out="):out=arg.substr(4)
 	full="--verify" in OS.get_cmdline_user_args()
 	await get_tree().process_frame
+	if "--home" in OS.get_cmdline_user_args():
+		await home_test()
+		get_tree().quit()
+		return
 	unit_test()
 	if "--bags" in OS.get_cmdline_user_args():
 		await bag_test()
