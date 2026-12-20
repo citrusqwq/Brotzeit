@@ -170,6 +170,29 @@ func check_line():
 	assert(g.money==balance+total and g.supply.jobs.is_empty())
 	return true
 
+func triple_test():
+	var rng=RandomNumberGenerator.new()
+	rng.seed=417
+	var variants={}
+	for i in 200:
+		var slip=g.Ticket.new()
+		slip.issue(50,90,[0,0,0],rng,3,false,i%4!=0)
+		var seen=[]
+		for part in slip.lines:
+			assert(part.qty>=1 and part.item not in seen)
+			seen.append(part.item)
+		var flow=g.Supply.new()
+		for bag in 3:
+			slip.grade(slip.item,[slip.width],slip.item,true,false,0)
+			var pay=flow.accept(slip)
+			if bag<2:
+				assert(not pay and not flow.shipped)
+				slip.prepare_next()
+			else:assert(pay==slip.value and flow.shipped==3)
+		variants[slip.lines.size()]=true
+	assert(variants.size()==3)
+	print("TRIPLE PASS: same bread, mixed pairs, three varieties, one payment")
+
 func production_test():
 	var flow=g.Supply.new()
 	var t=g.Ticket.new()
@@ -396,10 +419,11 @@ func supply_scene_test():
 		assert(g.supply.contract.done==done and g.supply.status==g.Supply.RUNNING)
 	sample_order()
 	run(3.7)
-	if g.ticket.packed()>0:
+	for i in 2:
+		if not g.ticket.packed():break
 		sample_order()
 		run(3.7)
-	assert(g.money>balance and g.supply.shipped>500 and g.supply.shipped<=502)
+	assert(g.money>balance and g.supply.shipped>500 and g.supply.shipped<=503)
 	balance=g.money
 	var delivered=g.supply.shipped
 	g.produce(1100)
@@ -427,6 +451,7 @@ func supply_scene_test():
 
 func unit_test():
 	economy_test()
+	triple_test()
 	production_test()
 	var order=g.Ticket.new()
 	var counts=[0,0,0]

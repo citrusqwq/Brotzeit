@@ -60,11 +60,18 @@ func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false):
 		width=sizes[rng.randi_range(0,sizes.size()-1)]
 	var first=quantity
 	if mixed and quantity>1 and count>1:
-		first=1 if quantity==2 else rng.randi_range(2,quantity-2)
+		first=rng.randi_range(1,quantity-1) if quantity<=3 else rng.randi_range(2,quantity-2)
+	var trio=mixed and quantity==3 and count>=3 and rng.randf()<.45
+	if trio:first=1
 	lines=[entry(item,width,first)]
 	if first<quantity:
-		var other=(item+rng.randi_range(1,count-1))%count
-		lines.append(entry(other,rng.randi_range(8,18),quantity-first))
+		var choices=range(count)
+		choices.erase(item)
+		var other=choices.pop_at(rng.randi_range(0,choices.size()-1))
+		lines.append(entry(other,rng.randi_range(8,18),1 if trio else quantity-first))
+		if trio:
+			var third=choices[rng.randi_range(0,choices.size()-1)]
+			lines.append(entry(third,rng.randi_range(8,18),1))
 	shuffle_labels()
 
 func entry(id,mm,amount):

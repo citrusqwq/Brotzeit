@@ -37,7 +37,9 @@ func reserved():
 
 func retail_size(orders,odd,rng):
 	if orders<14 or orders>=odd or shipped==BULK-1:return 1
-	return 2 if orders==14 or rng.randf()<0.32 else 1
+	var roll=rng.randf()
+	var qty=2 if orders==14 else (1 if roll<.60 else (2 if roll<.86 else 3))
+	return mini(qty,BULK-shipped) if shipped<BULK else qty
 
 func invitation_ready():
 	return status==NOT_STARTED and shipped>=INVITATION and batches>0 and jobs.is_empty()

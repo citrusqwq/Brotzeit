@@ -4,6 +4,8 @@ var head
 var logo
 var small
 var hitboxes=[]
+const COUNTER_SLIP=Color("fff1d2")
+const FREIGHT_SLIP=Color("bde6f8")
 const PAPER=Color("fff6df")
 const GREEN=Color("1b2939")
 const INK=Color("111e2c")
@@ -137,7 +139,7 @@ func receipt(g):
 		for i in 46:
 			var x=33+5.52*i
 			var h=40.0+(i*7%5)*0.68
-			draw_colored_polygon(PackedVector2Array([Vector2(x,32),Vector2(x+2.76,h),Vector2(x+5.52,32)]),Color("e5d3b1"))
+			draw_colored_polygon(PackedVector2Array([Vector2(x,32),Vector2(x+2.76,h),Vector2(x+5.52,32)]),FREIGHT_SLIP if g.ticket.wholesale else COUNTER_SLIP)
 	receipt_sheet(g)
 	draw_set_transform(Vector2.ZERO,0)
 	# Opaque housing masks the feed path above the slot during printing.
@@ -169,11 +171,12 @@ func torn_edge(paper,rip):
 
 func receipt_sheet(g):
 	var order=g.ticket
-	var ink=Color("432f22")
-	var faint=Color("947e67")
+	var ink=Color("123653") if order.wholesale else Color("432f22")
+	var faint=Color("496b82") if order.wholesale else Color("806a54")
 	var ok=Color("167158")
 	var fail=Color("b53627")
-	var paper=Color("fff3d8")
+	var paper=FREIGHT_SLIP if order.wholesale else COUNTER_SLIP
+	var accent=Color("145984") if order.wholesale else Color("994521")
 	var slide=smoothstep(0,0.44,g.receipt_age)
 	var base=Transform2D(-0.026,Vector2(32,24.0-344*(1-slide)))
 	var pose=base
@@ -200,18 +203,19 @@ func receipt_sheet(g):
 	for i in 15:
 		line(Vector2(3,18+i*19),Vector2(253,18+i*19),Color("af6f3010"),0.7)
 	text("Brotzeit",14,47,22,ink,logo)
-	text("供货" if order.wholesale else "前台",122,45,15,ok if order.wholesale else faint,head)
+	pill(Rect2(117,24,41,27),accent,5)
+	middle("供货" if order.wholesale else "前台",137,43,15,Color.WHITE,head)
 	text("#%04d"%order.number,173,46,18,ink,mono)
 	for dy in [61,167,229]:
-		draw_dashed_line(Vector2(16,dy),Vector2(239,dy),Color("997654b0"),1.4,5.0)
+		draw_dashed_line(Vector2(16,dy),Vector2(239,dy),Color(faint,.65),1.4,5.0)
 	text(g.DE[order.item],16,94,23 if order.item==2 else 26,ink,logo)
 	text(g.CN[order.item],17,121,17,ink,head)
 	text("切片厚度",17,152,16,faint,head)
 	if order.qty>1:
-		text("%d mm"%order.width,92,153,20,Color("a2451e"),mono)
+		text("%d mm"%order.width,92,153,20,accent,mono)
 		var part=order.lines[order.row]
 		middle("×%d 袋"%part.qty,201,153,16,ink,head)
-	else:text("%2d mm"%order.width,140,153,25,Color("a2451e"),mono)
+	else:text("%2d mm"%order.width,140,153,25,accent,mono)
 	for i in 4:
 		var x=41+i*58
 		var point=Vector2(x,189)
@@ -239,10 +243,11 @@ func receipt_sheet(g):
 	elif order.qty>1:
 		for i in order.lines.size():
 			var part=order.lines[i]
-			var y=261+i*33
+			var trio=order.lines.size()==3
+			var y=251+i*26 if trio else 261+i*33
 			var chosen=order.row==i
 			var color=ink if chosen else faint
-			if chosen:pill(Rect2(10,y-21,234,29),Color("ebcc95"),3)
+			if chosen:pill(Rect2(10,y-(17 if trio else 21),234,22 if trio else 29),Color("87c5e8") if order.wholesale else Color("ebcc95"),3)
 			text(g.CN[part.item],16,y,15,color,head)
 			text("%dmm"%part.width,144,y,14,color,mono)
 			var progress="%d/%d"%[part.done,part.qty]
@@ -319,8 +324,9 @@ func dispatch(g):
 		var active=g.can_swap()
 		var r=Rect2(41,y,254,62)
 		var hot=active and tap(r,"swap")
-		pill(r,Color("f7dfb0") if hot else (PAPER if active else PANEL),8,true)
-		var c=INK if active else MUTED
+		var paper=FREIGHT_SLIP if other.wholesale else COUNTER_SLIP
+		pill(r,paper.darkened(.10 if hot else (0.0 if active else .22)),8,true)
+		var c=INK
 		text("切换到供货单" if other.wholesale else "切换到前台",55,y+25,17,c,head)
 		text("#%04d     %d / %d 袋"%[other.number,other.packed(),other.qty],55,y+48,15,c,head)
 		pill(Rect2(247,y+16,31,30),INK if active else LOW,5)
