@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the Windows + Linux x86-64 playtest ZIP from local release templates.
+# Build the Windows and Linux x86-64 playtest ZIPs from local release templates.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -16,9 +16,16 @@ dest="$root/build/desktop/Brotzeit"
 install -m 755 "$src/linux_release.x86_64" "$dest/Brotzeit.x86_64"
 install -m 644 "$src/windows_release_x86_64.exe" "$dest/Brotzeit.exe"
 install -m 644 "$src/NotoSansSC-OFL.txt" "$dest/NotoSansSC-OFL.txt"
-archive="$root/build/Brotzeit-$version-Windows-Linux-x64.zip"
 cd "$root/build/desktop"
 # Only package these files, even if the build folder contains earlier tests.
-COPYFILE_DISABLE=1 zip -X -q -FS "$archive" Brotzeit/{Brotzeit.exe,Brotzeit.x86_64,Brotzeit.pck,GODOT_LICENSES.txt,NotoSansSC-OFL.txt}
-unzip -tq "$archive"
-echo "$archive"
+package_desktop() {
+    local target=$1
+    shift
+    local archive="$root/build/Brotzeit-$version-$target-x64.zip"
+    COPYFILE_DISABLE=1 zip -X -q -FS "$archive" "$@" Brotzeit/{Brotzeit.pck,GODOT_LICENSES.txt,NotoSansSC-OFL.txt}
+    unzip -tq "$archive"
+    echo "$archive"
+}
+package_desktop Windows Brotzeit/Brotzeit.exe
+package_desktop Linux Brotzeit/Brotzeit.x86_64
+package_desktop Windows-Linux Brotzeit/Brotzeit.exe Brotzeit/Brotzeit.x86_64
