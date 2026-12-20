@@ -116,6 +116,60 @@ func economy_test():
 	assert(until_cutter.size()==100 and until_cutter[-1]<=20)
 	print("ECONOMY PASS: first cutter at ",until_cutter[0],"-",until_cutter[-1]," bags (median ",until_cutter[50],"); median after 100 bags ",g.euros(earnings[50]))
 
+# Run from the actual standalone preview, including its intentionally empty history.
+func preview_line(scene):
+	g=scene
+	g.set_process(false)
+	g.sfx.muted=true
+	full=DisplayServer.get_name()=="headless"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("out="):out=arg.substr(4)
+	var ok=await check_line()
+	if ok:print("LINE PREVIEW PASS: two samples, eight automatic bags, counter restored, paid once")
+	get_tree().quit(0 if ok else 1)
+
+func check_line():
+	assert(g.supply.batches==1 and g.supply.last.is_empty())
+	assert(g.ticket.wholesale and g.ticket.lines.size()==2 and g.ticket.qty==10)
+	var id=g.ticket.number
+	var counter=g.waiting.number
+	var balance=g.money
+	var total=0
+	for i in 2:
+		run(.85)
+		assert(g.state==g.ORDER and g.ticket.row==i and g.ticket.number==id)
+		await shot("line-choose%d"%i)
+		if full:g.choose(g.ticket.item)
+		else:click(g.ui.tray_rect(g.ticket.item,g.ticket.bread_count()).get_center())
+		run(1)
+		assert(g.state==g.CUT)
+		width_to(g.ticket.width)
+		await shot("line-start%d"%i)
+		if full:g.start_motor()
+		else:click(Vector2(268,774))
+		assert(g.auto_cut())
+		run(24)
+		assert(g.state==g.LABEL)
+		await shot("line-label%d"%i)
+		mouse(label_at(g.ticket.item),true)
+		mouse(g.tag_center(),false)
+		assert(g.state==g.SEAL and not g.ticket.rejected)
+		total=g.ticket.value
+		run(2.36 if i==0 else 3.46)
+		await get_tree().process_frame
+		assert(g.state==g.ORDER and g.group==null and g.shell_shadow==null)
+		assert(g.money==balance and g.menu==0)
+		if i==0:assert(g.supply.jobs.is_empty() and g.ticket.packed()==1)
+	assert(g.ticket.number==counter and g.supply.active().done==2)
+	run(1)
+	await shot("line-belt")
+	g.open_menu(g.WAREHOUSE)
+	run(8)
+	assert(g.supply.shipped==115 and g.supply.last.id==id and g.money==balance+total)
+	run(2)
+	assert(g.money==balance+total and g.supply.jobs.is_empty())
+	return true
+
 func production_test():
 	var flow=g.Supply.new()
 	var t=g.Ticket.new()

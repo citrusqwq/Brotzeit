@@ -811,13 +811,17 @@ func advance(dt):
 		hatch.pass_bag(self,t)
 		shell_shadow.scale.z=1.0-t
 		if phase>=MOVE_TIME:
+			# Standalone scenarios can start after a shipment with no receipt history.
+			var first_freight=supply.batches==1 and supply.last.get("id",-1)==ticket.number
+			var to_depot=ticket.wholesale and ticket.complete() and (ticket.qty==Supply.LARGE or first_freight)
+			# Leave MOVE before releasing the animation's two nodes.
+			state=ORDER
 			group.queue_free()
 			shell_shadow.queue_free()
 			group=null
+			shell_shadow=null
 			for c in shavings:c.node.queue_free()
 			shavings.clear()
-			var first_freight=supply.batches==1 and supply.last.id==ticket.number
-			var to_depot=ticket.complete() and (ticket.qty==Supply.LARGE or first_freight)
 			issue_ticket()
 			if to_depot and menu==0:open_menu(WAREHOUSE)
 			return
