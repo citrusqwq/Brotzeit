@@ -339,6 +339,61 @@ func taproom_test():
 	assert(g.pub.score>=93 and g.pub_best==g.pub.score and not g.money)
 	assert(g.state==g.ORDER and g.menu==g.PUB)
 	var record=g.pub_best
+	assert(g.pub_drinks==0 and g.pub.stage==g.pub.SCORED)
+	if full:g.pub.press()
+	else:click(Vector2(720,420))
+	assert(g.pub.stage==g.pub.DRINKING)
+	g.pub.press()
+	g.pub.release()
+	run(.62)
+	await shot("lift")
+	run(.60)
+	assert(g.pub.sip.next_sound==2 and g.pub_drinks==0)
+	await shot("drink")
+	g.open_menu(0)
+	run(.1)
+	g.open_menu(g.PUB)
+	assert(g.pub.stage==g.pub.DRINKING and g.pub_drinks==0)
+	run(.44)
+	await shot("last-gulp")
+	assert(g.pub.sip.next_sound==3)
+	run(1.4)
+	await shot("empty-glass")
+	assert(g.pub.stage==g.pub.EMPTY and g.pub_drinks==1)
+	assert(g.pub.cup.transform==Transform3D.IDENTITY and not g.pub.liquid)
+	g.pub.press()
+	g.pub.release()
+	run(.8)
+	assert(g.pub.stage==g.pub.EMPTY and g.pub_drinks==1)
+	if full:
+		# Drink a small serving with the keyboard. Leave and load in the
+		# middle of the sip, as if the taproom had yet to be constructed.
+		var space=InputEventKey.new()
+		space.keycode=KEY_SPACE
+		space.pressed=true
+		g._input(space)
+		run(.45)
+		space.pressed=false
+		g._input(space)
+		run(.8)
+		assert(g.pub.stage==g.pub.SCORED)
+		space.pressed=true
+		g._input(space)
+		run(.91)
+		assert(g.pub.stage==g.pub.DRINKING and g.pub.sip.next_sound==1)
+		g.open_menu(0)
+		g.save()
+		g.pub.queue_free()
+		g.pub=null
+		reload_progress()
+		g.save()
+		reload_progress()
+		g.open_menu(g.PUB)
+		assert(g.pub.stage==g.pub.DRINKING and g.pub.sip.next_sound==1)
+		run(1.2)
+		assert(g.pub.stage==g.pub.EMPTY and g.pub_drinks==2)
+		space.pressed=false
+		g._input(space)
 	g.pub.press()
 	run(4)
 	assert(g.pub.score==0 and g.pub_best==record)
@@ -347,8 +402,10 @@ func taproom_test():
 	if full:
 		g.save()
 		g.pub_best=0
+		g.pub_drinks=0
+		g.pub.restore_serving({})
 		reload_progress()
-		assert(g.pub_best==record)
+		assert(g.pub_best==record and g.pub_drinks==2 and g.pub.stage==g.pub.SCORED)
 	g.choose(g.ticket.item)
 	run(1)
 	g.levels[2]=3;g.motor=true;g.robot=true
@@ -359,8 +416,8 @@ func taproom_test():
 	await shot("pour-ready")
 	g.open_menu(0)
 	g.reset_game()
-	assert(g.pub_best==0)
-	print("TAPROOM PASS: foam, overflow, score, arrivals, motor, return, reset")
+	assert(g.pub_best==0 and g.pub_drinks==0 and g.pub_serving.is_empty())
+	print("TAPROOM PASS: foam, lift, sips, refill, count, overflow, score, arrivals, motor, return, reset")
 
 func arrivals_test():
 	g.reset_game()
@@ -678,7 +735,7 @@ func start(scene):
 		await supply_scene_test()
 		get_tree().quit()
 		return
-	assert(g.sfx.fx.size()==41)
+	assert(g.sfx.fx.size()==45)
 	for sound in g.sfx.fx.values():assert(sound.get_length()>0.09)
 	# Exercise the real players through this test instance's silent mixer.
 	AudioServer.set_bus_mute(0,true)
@@ -1044,7 +1101,7 @@ func start(scene):
 	print("RECEIPT PASS: marks on beat, pause, perfect and partial stamps, next slip")
 	print("AUDIO PASS: new tickets, mute, 12 manual and 8 motor pitches, gap, reload, next order")
 	print("EURO PASS: first perfect 50 cents, no slice money, retries, one payout, balance, upgrades")
-	print("WORKSHOP PASS: 41 sounds, drop timing, rewards, gear, upgrades, ownership, reset")
+	print("WORKSHOP PASS: 45 sounds, drop timing, rewards, gear, upgrades, ownership, reset")
 	assert(g.state==g.ORDER and g.ticket.number==1 and g.money==0 and not g.motor)
 	if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 	print("ORDER PASS: 14 packs, drops, receipts, save, automation, reset")

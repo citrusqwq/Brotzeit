@@ -24,6 +24,8 @@ const VICTORY=7
 const PUB=8
 var pub
 var pub_best=0
+var pub_drinks=0
+var pub_serving={}
 var depot
 var intro_time=0.0
 const Supply=preload("res://supply.gd")
@@ -341,6 +343,8 @@ func save():
 	for i in cutn:cuts.append(pieces[i].b-pieces[i].a)
 	data.set_value("bakery","supply",supply.store())
 	data.set_value("bakery","pub_best",pub_best)
+	data.set_value("bakery","pub_drinks",pub_drinks)
+	data.set_value("bakery","serving",pub.snapshot() if pub else pub_serving)
 	data.set_value("bakery","dispatch",[serial,ticket.store(),inbox.store()])
 	data.set_value("bakery","shop",[money,orders,levels,motor,robot,labeling,tool,thickness,sfx.muted,next_odd,found])
 	data.set_value("bakery","collection",[owned_tools,owned_boards,board_id,reward_sound])
@@ -361,6 +365,9 @@ func restore():
 	labeling=shop[5];tool=shop[6];thickness=shop[7];sfx.muted=shop[8]
 	next_odd=shop[9];found=shop[10]
 	pub_best=data.get_value("bakery","pub_best",0)
+	pub_drinks=data.get_value("bakery","pub_drinks",0)
+	pub_serving=data.get_value("bakery","serving",{})
+	if pub:pub.restore_serving(pub_serving)
 	supply.restore(data.get_value("bakery","supply",{}),orders)
 	var dispatch=data.get_value("bakery","dispatch",[])
 	var collection=data.get_value("bakery","collection",[])
@@ -404,7 +411,7 @@ func reset_game():
 	peeling=false
 	money=0;orders=0;thickness=12
 	motor=false;robot=false;menu=0;carrying=false
-	inbox=Arrivals.new();serial=0;pub_best=0
+	inbox=Arrivals.new();serial=0;pub_best=0;pub_drinks=0;pub_serving={}
 	if pub:
 		pub.queue_free()
 		pub=null
@@ -956,6 +963,7 @@ func open_menu(id):
 			pub=preload("res://taproom.gd").new()
 			add_child(pub)
 			pub.build(self)
+			pub.restore_serving(pub_serving)
 		pub.show()
 		pub.cam.current=true
 	elif id in [WAREHOUSE,VICTORY]:

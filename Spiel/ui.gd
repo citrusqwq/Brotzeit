@@ -840,28 +840,34 @@ func taproom(g):
 	draw_texture_rect(botfade,Rect2(0,753,1440,147),false)
 	text("Brotzeit",54,87,46,PAPER,logo)
 	text("P A U S E N R A U M    /    0,0 %",56,124,15,HONEY,mono)
-	pill(Rect2(45,180,368,332),Color("0f202af4"),18,true)
+	pill(Rect2(45,180,368,407),Color("0f202af4"),18,true)
 	text("无酒精小麦啤酒",76,239,29,PAPER,head)
 	text("让泡沫顶刚好碰到金线。",76,281,18,MUTED)
 	line(Vector2(76,306),Vector2(380,306),LOW,1)
-	var done=pub.stage==pub.SCORED
+	var drinking=pub.stage==pub.DRINKING
+	var done=pub.stage==pub.SCORED or drinking
 	text("%d"%pub.score if done else "–",75,387,61,HONEY,small)
 	text("/ 100",195,380,21,MUTED,small)
 	text("最佳  %d"%g.pub_best,292,380,18,PAPER,head)
 	var message="松手后泡沫还会再涨一点。"
-	if done:message=pub.verdict
+	if drinking:message="咕嘟" + "，咕嘟".repeat(maxi(0,pub.sip.next_sound-1)) + "……"
+	elif done:message=pub.verdict
 	elif pub.stage==pub.FLOWING:message="稳住，泡沫要上来了……"
 	elif pub.stage==pub.SETTLING:message="等泡沫站稳。"
-	text(message,76,465,20,PAPER,head)
-	var marker=pub.cam.unproject_position(pub.to_global(Vector3(0,pub.BASE+pub.HEIGHT*pub.MARK,.63)))
-	line(Vector2(513,marker.y),Vector2(615,marker.y),HONEY,2)
-	draw_colored_polygon(PackedVector2Array([Vector2(615,marker.y-6),Vector2(625,marker.y),Vector2(615,marker.y+6)]),HONEY)
-	text("0,5 L",514,marker.y-12,16,PAPER,mono)
-	var action="按住接酒" if not done else "按住再来一杯"
-	if pub.stage==pub.FLOWING:action="松手停下"
-	if pub.stage==pub.SETTLING:action="等一下…"
-	tap(Rect2(555,0,330,814),"pour")
-	button(Rect2(560,814,320,62),action+"    空格","pour",0,1,22)
+	text(message,76,451,20,PAPER,head)
+	line(Vector2(76,486),Vector2(380,486),LOW,1)
+	text("累计喝完",76,549,20,MUTED,head)
+	text("%d 杯"%g.pub_drinks,255,549,26,HONEY,head)
+	if not drinking:
+		var marker=pub.cam.unproject_position(pub.to_global(Vector3(0,pub.BASE+pub.HEIGHT*pub.MARK,.63)))
+		line(Vector2(513,marker.y),Vector2(615,marker.y),HONEY,2)
+		draw_colored_polygon(PackedVector2Array([Vector2(615,marker.y-6),Vector2(625,marker.y),Vector2(615,marker.y+6)]),HONEY)
+		text("0,5 L",514,marker.y-12,16,PAPER,mono)
+		var action="举杯喝掉" if done else "按住接酒"
+		if pub.stage==pub.FLOWING:action="松手停下"
+		if pub.stage==pub.SETTLING:action="等一下…"
+		tap(Rect2(555,0,330,814),"pour")
+		button(Rect2(560,814,320,62),action+"    空格","pour",0,1,22)
 	pill(Rect2(1030,48,360,195),PANEL,15,true)
 	text("后厨",1056,93,22,PAPER,head)
 	text("排队  %d 单"%g.inbox.pending.size(),1256,93,17,HONEY,head)

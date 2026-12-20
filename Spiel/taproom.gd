@@ -1,6 +1,6 @@
 extends Node3D
 # A separate little counter, with its own camera and no economic rewards.
-enum { EMPTY, FLOWING, SETTLING, SCORED }
+enum { EMPTY, FLOWING, SETTLING, SCORED, DRINKING }
 const BASE=.21
 const HEIGHT=3.10
 const MARK=.90
@@ -11,6 +11,8 @@ var cam
 var lever
 var stream
 var pour_sound
+var cup
+var sip=preload("res://sip.gd").new()
 var bands=[]
 var fizz=[]
 var froth
@@ -38,16 +40,15 @@ func ring_at(y,r,tube,material):
 	mesh.outer_radius=r+tube
 	mesh.rings=64
 	mesh.ring_segments=10
-	g.geo(self,mesh,material,Vector3(0,y,0))
+	g.geo(cup,mesh,material,Vector3(0,y,0))
 
 func build(owner):
 	g=owner
 	position=Vector3(-84,0,0)
 	cam=Camera3D.new()
 	add_child(cam)
-	cam.projection=Camera3D.PROJECTION_ORTHOGONAL
-	cam.size=6.74
-	cam.position=Vector3(.1,4.14,12)
+	cam.fov=25.15
+	cam.position=Vector3(.1,4.51,15)
 	cam.look_at(to_global(Vector3(0,2.65,0)))
 	var wood=g.surface(g.image_part("maple"),"ac6940",.44)
 	var navy=g.mat("102e33",.55)
@@ -105,7 +106,9 @@ func build(owner):
 	lamp.omni_range=6
 	lamp.position=Vector3(-2,3.7,2)
 	add_child(lamp)
+	cup=g.node(self)
 	build_glass(gold)
+	sip.build(g,cup,self)
 	build_sound()
 	update(0)
 
@@ -171,21 +174,21 @@ void fragment() {
 			g.put(mesh,Vector3(cos(a)*(p.y+.024),BASE+p.x*HEIGHT,sin(a)*(p.y+.024)),Vector2(i/64.0,p.x))
 			if i and j:g.join(mesh,(j-1)*65+i-1,65)
 		if j>0:
-			var b=g.cylinder(self,.4,1,Vector3.ZERO,amber,"y",64)
+			var b=g.cylinder(cup,.4,1,Vector3.ZERO,amber,"y",64)
 			b.mesh.bottom_radius=PROFILE[j-1].y
 			b.mesh.cap_top=false
 			b.mesh.cap_bottom=false
 			bands.append(b)
-	var wall=g.geo(self,g.solid(mesh,glass),null)
+	var wall=g.geo(cup,g.solid(mesh,glass),null)
 	wall.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	g.cylinder(self,.456,.12,Vector3(0,.16,0),glass)
+	g.cylinder(cup,.456,.12,Vector3(0,.16,0),glass)
 	ring_at(.138,.438,.03,glass)
 	ring_at(BASE+HEIGHT,.622,.018,glass)
 	for dh in [-.012,.012]:
 		ring_at(BASE+HEIGHT*(MARK+dh),radius(MARK+dh)+.029,.009,gold)
 	stream=g.cylinder(self,.072,1,Vector3.ZERO,amber)
-	cap=g.cylinder(self,1,1,Vector3.ZERO,cream,"y",64)
-	froth=g.node(self)
+	cap=g.cylinder(cup,1,1,Vector3.ZERO,cream,"y",64)
+	froth=g.node(cup)
 	var random=RandomNumberGenerator.new()
 	random.seed=2961
 	for i in 57:
@@ -195,10 +198,44 @@ void fragment() {
 		g.ellipsoid(froth,Vector3(r,r*.58,r),Vector3(cos(a)*d,.001,sin(a)*d),cream)
 	for i in 48:
 		var r=random.randf_range(.007,.018)
-		fizz.append(g.ellipsoid(self,Vector3.ONE*r,Vector3.ZERO,sparkle))
+		fizz.append(g.ellipsoid(cup,Vector3.ONE*r,Vector3.ZERO,sparkle))
+
+func snapshot():
+	if stage==EMPTY:return {}
+	return {"liquid":liquid,"foam":foam,"score":score,"verdict":verdict,
+		"scored":stage in [SCORED,DRINKING],"sip":sip.elapsed if stage==DRINKING else -1.0}
+
+func restore_serving(data):
+	pour_sound.stop()
+	sip.reset(cup)
+	valve=0
+	liquid=data.get("liquid",0.0)
+	foam=data.get("foam",0.0)
+	score=data.get("score",0)
+	verdict=data.get("verdict","")
+	stage=EMPTY
+	if liquid>0:
+		stage=SCORED if data.scored else SETTLING
+		delay=.52
+		if data.sip>=0:start_drink(data.sip)
+	update(0)
+
+func start_drink(elapsed=0.0):
+	stage=DRINKING
+	valve=0
+	stream.hide()
+	for band in bands:band.hide()
+	cap.hide()
+	froth.hide()
+	for bubble in fizz:bubble.hide()
+	sip.start(liquid,foam,elapsed)
+	sip.advance(cup,g.sfx,0)
 
 func press():
-	if stage not in [EMPTY,SCORED]:return
+	if stage==SCORED:
+		start_drink()
+		return
+	if stage!=EMPTY:return
 	stage=FLOWING
 	liquid=0
 	foam=0
@@ -215,6 +252,11 @@ func release():
 
 func finish():
 	pour_sound.stop()
+	if liquid<.012:
+		liquid=0
+		foam=0
+		stage=EMPTY
+		return
 	stage=SCORED
 	var fill=liquid+foam
 	score=maxi(0,100-roundi(absf(fill-MARK)*320))
@@ -226,14 +268,22 @@ func finish():
 	elif score>60:verdict="再来一小口就好。"
 	else:verdict="这杯按试饮装算。"
 	g.sfx.play("ding" if score>=93 else "clip",1.14,-10)
-	if score>g.pub_best:
-		g.pub_best=score
-		g.save()
+	g.pub_best=maxi(score,g.pub_best)
+	g.save()
 
 func update(dt):
 	clock+=dt
 	valve=move_toward(valve,1.0 if stage==FLOWING else 0.0,dt*6.2)
 	lever.rotation.z=valve*.70
+	if stage==DRINKING:
+		if not sip.advance(cup,g.sfx,dt):return
+		sip.reset(cup)
+		stage=EMPTY
+		liquid=0
+		foam=0
+		g.pub_drinks+=1
+		g.sfx.play("coaster",1.0,-9,true)
+		g.save()
 	if stage in [FLOWING,SETTLING]:
 		liquid+=dt*valve*speed
 		var target=minf(.12,liquid*.16)

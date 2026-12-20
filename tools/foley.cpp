@@ -214,7 +214,63 @@ void checkout(){
  write("tear",paper,.66);
 }
 
+// Three uneven swallows. A damped throat closure, a liquid cavity opening
+// again, and the much quieter bubbles around it.
+void drink(){
+ gen.seed(1836);
+ for(int k=0;k<3;k++){
+  double dur=.329+k*.013, f0=1.+(k==0?.02:k==1?-.10:.095);
+  Wave a(sr*dur);
+  Band breath,water,throat;
+  LP jitter;
+  double phi=0;
+  for(int i=0;i<a.size();i++){
+   double t=i/sr;
+   double u=t/dur;
+   double src=white(), trem=jitter.go(white(),85);
+   double gulp=exp(-pow((u-.39)/.14,2));
+   double end=exp(-pow((u-.63)/.17,2));
+   double rush=smooth(u/.15)*smooth((1.-u)/.50);
+   double pitch=(255-134*smooth(u/.45)+66*smooth((u-.41)/.2))*f0;
+   phi+=tau*pitch*(1.+.17*trem)/sr;
+   double hum=sin(phi)+.50*sin(phi*1.99+.6)+.14*sin(phi*3.12);
+   double air=breath.go(src,860,3400);
+   double wet=water.go(src,370,1190);
+   double low=throat.go(src,132,455);
+   a[i]=rush*(.016*air+.038*wet+.08*low)+(.099*gulp+.026*end)*hum;
+  }
+  auto cavity=[&](double start,double base,double ms,double amp,double rise){
+   double phi=0;
+   for(int i=start*sr;i<a.size();i++){
+    double t=i/sr-start, u=t*1000/ms;
+    phi+=tau*base*(1+rise*min(3.,u)+.035*white())/sr;
+    double v=sin(phi)+.23*sin(phi*2.08)+.09*sin(phi*2.9);
+    a[i]+=v*amp*smooth(t/.003)*exp(-max(0.,u));
+   }
+  };
+  cavity(.043,418*f0,16,.22,-.12);
+  cavity(.072+.003*k,273*f0,21,.58,-.12);
+  cavity(.155+.013*k,198*f0,30,.79,.17);
+  cavity(.181+.013*k,382*f0,17,.32,.13);
+  cavity(.223+.013*k,183*f0,19,.29,.12);
+  for(int i=0;i<42;i++)cavity(.037+rnd()*.25,360+1750*rnd(),3+7*rnd(),.019+.061*rnd(),.13);
+  for(int i=0;i<5;i++)cavity(.11+.013*k+rnd()*.113,210+530*rnd(),6+12*rnd(),.13+.20*rnd(),.19);
+  for(double &x:a)x=tanh(.86*x);
+  write("gulp"+to_string(k),a,.67);
+ }
+ Wave rest(.31*sr);
+ Band felt;
+ for(int i=0;i<rest.size();i++){
+  double t=i/sr;
+  rest[i]=.16*felt.go(white(),140,950)*exp(-104*t);
+  for(double f:{134.,275.,984.,1696.,2743.})
+   rest[i]+=sin(tau*f*t)*(f<300?.55:.079)*exp(-(f<300?78.:19.)*t);
+ }
+ write("coaster",rest,.51);
+}
+
 int main(int argc, char **argv){
+ if(argc>1 && string(argv[1])=="drink"){drink();return 0;}
  if(argc>1 && string(argv[1])=="checkout"){checkout();return 0;}
  if(argc>1 && string(argv[1])=="receipt"){receipt();return 0;}
  drop();reward();
@@ -222,4 +278,5 @@ int main(int argc, char **argv){
  gen.seed(4083);
  receipt();
  checkout();
+ drink();
 }
