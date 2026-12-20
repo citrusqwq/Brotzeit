@@ -455,9 +455,12 @@ func footer(g):
 	if g.state in [g.ORDER,g.ENTER,g.CUT] and not g.auto_cut():
 		if g.state==g.CUT and g.motor:
 			button(Rect2(231,750,78,44),localize("启动"),"start",0,1,18)
-		button(Rect2(46,806,52,48),"−","width",-1,0,25)
-		middle("%d mm"%g.thickness,161,838,24,PAPER,small)
-		button(Rect2(222,806,52,48),"+","width",1,0,25)
+		if g.auto_width():
+			text(localize("自动  ·  %d mm")%g.thickness,48,834,22,HONEY,head)
+		else:
+			button(Rect2(46,806,52,48),"−","width",-1,0,25)
+			middle("%d mm"%g.thickness,161,838,24,PAPER,small)
+			button(Rect2(222,806,52,48),"+","width",1,0,25)
 	else:text("%d mm"%g.thickness,48,834,22,HONEY,small)
 	if g.needs_bag():
 		var hot=BAG_BUTTON.has_point(g.cursor)
@@ -693,7 +696,8 @@ func shop(g):
 		collection(g)
 		return
 	var mode=[localize("一级 · 手选标签，机器贴齐"),localize("已可贴齐   →   二级 · 自动选标并贴齐"),localize("二级 · 套袋后自动选标并贴齐")][g.levels[4]]
-	var details=[localize("所有手动刀具每级增加 8% 切深"),localize("每级增加 %d%% 设备金")%g.Ticket.PACK_PERCENT,localize("调好厚度再启动，升级提高切片速度"),localize("切完自动备袋并套好"),mode]
+	var slicer=[localize("一级 · 手动调厚，启动后自动切片"),localize("二级 · 按小票自动调厚，点启动即可"),localize("三级 · 保留自动调厚，进一步加快切片"),localize("三级 · 自动调厚，高速切片")][g.levels[2]]
+	var details=[localize("所有手动刀具每级增加 8% 切深"),localize("每级增加 %d%% 设备金")%g.Ticket.PACK_PERCENT,slicer,localize("切完自动备袋并套好"),mode]
 	for i in 5:
 		var y=198+i*98
 		var cost=g.price(i)

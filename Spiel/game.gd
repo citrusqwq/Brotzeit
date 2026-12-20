@@ -1,7 +1,9 @@
 extends "res://bakery.gd"
 
 enum { CUT, BAG, LABEL, SEAL, MOVE, ENTER, ORDER, IDLE }
-const PRICES=[[100,280,600],[150,300,500],[650,500,1600],[600],[1000,1800]]
+const PRICES=[[100,280,600],[150,300,500],[650,500,1000],[600],[600,600]]
+const CUT_SECONDS=[0.,.42,.42,.23]
+const LIFT_SECONDS=.18
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
 const TOOLS=["锯齿面包刀","木工手锯","钢架弓锯"]
 const GEAR_COST=[[],[0,150,550],[0,200,400,850]]
@@ -374,6 +376,7 @@ func wait_for_item():
 	playing=false;carrying=false;peeling=false;key_target=0;misdrop=0
 	picked_tag=-1;machine_running=false
 	drawer_open=ticket.needs_choice();drawer_amount=0.0
+	match_ticket_width()
 	sync_tool(0)
 
 func load_loaf():
@@ -413,6 +416,7 @@ func load_loaf():
 	if state==CUT:
 		progress=saved_progress
 		drag_z=saved_z
+	match_ticket_width()
 	set_pieces(0.0,true)
 	sync_tool(0)
 
@@ -549,7 +553,18 @@ func build_tail(width):
 			var it=pieces[i]
 			it.shell.set_instance_shader_parameter("cut_limits",Vector2(0 if i>0 and i<=cutn else -5,(it.b-it.a)*U if i<cutn else 5.0))
 
+func auto_width():
+	return motor and levels[2]>=2
+
+func match_ticket_width():
+	if not auto_width() or state not in [ORDER,ENTER,CUT] or thickness==ticket.width:return
+	# Finish an already started cut at its original width. Only rebuild uncut bread.
+	if state==CUT and progress>0.:return
+	thickness=ticket.width
+	if state!=ORDER:build_tail(thickness)
+
 func change_width(sign_amount):
+	if auto_width():return
 	if state in [ORDER,ENTER]:
 		thickness=clampi(thickness+sign_amount,8,18)
 		if state==ENTER:build_tail(thickness)
@@ -582,6 +597,8 @@ func choose(id):
 
 func start_motor():
 	if state!=CUT or not motor or machine_running:return
+	match_ticket_width()
+	if state!=CUT:return
 	machine_running=true
 	ticket.patience=-1
 	drawer_open=false
@@ -632,7 +649,10 @@ func buy(i):
 		nudge(localize("还差 ")+euros(cost-money))
 		return
 	money-=cost;levels[i]+=1
-	if i==2:motor=true;machine_running=false
+	if i==2:
+		motor=true
+		machine_running=false
+		match_ticket_width()
 	if i==3:robot=true
 	if i==4:
 		labeling=true
@@ -645,7 +665,10 @@ func buy(i):
 func toggle(i):
 	if not levels[i]:return
 	if i==2:carrying=false;key_target=0;playing=false
-	if i==2:motor=not motor;machine_running=false
+	if i==2:
+		motor=not motor
+		machine_running=false
+		match_ticket_width()
 	if i==3:robot=not robot
 	if i==4:
 		labeling=not labeling
@@ -699,6 +722,7 @@ func step_cut(quiet=false):
 	key_target=0.0
 	if cutn==pieces.size()-1:
 		go_bag()
+	else:match_ticket_width()
 	if not quiet:save()
 
 func saw(travel):
@@ -1053,10 +1077,10 @@ func advance(dt):
 		return
 	if state==CUT:
 		if raised>0:
-			raised=maxf(0.0,raised-dt/(0.14 if not auto_cut() else 0.18))
+			raised=maxf(0.0,raised-dt/(0.14 if not auto_cut() else LIFT_SECONDS))
 			drag_z*=exp(-dt*12.0)
 		elif auto_cut():
-			progress+=dt/[1.0,0.74,0.42,0.23][levels[2]]
+			progress+=dt/CUT_SECONDS[levels[2]]
 			if motortime<0:
 				motortime=0.28
 				sfx.play("motor",0.9+levels[2]*0.1,-13)
