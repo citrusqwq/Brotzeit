@@ -102,7 +102,7 @@ func sync():
 
 func advance(dt):
 	var id_under_mouse=-1
-	if not g.menu and not g.peeling and not g.carrying and not g.brush.held:
+	if not g.menu and not g.auto_label() and not g.peeling and not g.carrying and not g.brush.held:
 		id_under_mouse=roll_at(g.cursor)
 	if id_under_mouse<0:hover_time=0.
 	hovered=id_under_mouse

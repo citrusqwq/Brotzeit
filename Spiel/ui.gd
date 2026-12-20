@@ -124,6 +124,7 @@ func button(r,label,key,arg=0,style=0,sz=18):
 const LOOSE_TAG=Rect2(1192,359,200,140)
 
 func tag_at(at):
+	if game.auto_label():return -1
 	if game.ticket.special():
 		return game.ticket.item if LOOSE_TAG.has_point(at) else -1
 	return game.dispenser.roll_at(at)
@@ -457,6 +458,16 @@ func footer(g):
 
 func peel(g):
 	var center=g.tag_center()
+	if g.auto_label():
+		var id=g.ticket.item
+		var start=LOOSE_TAG.get_center() if g.ticket.special() else g.dispenser.source(id)
+		var t=smoothstep(0.,g.FEED_TIME,g.tag_flight)
+		if g.ticket.special() and not g.tag_flight:loose_label(g)
+		if g.tag_flight>0.:
+			var pos=start.lerp(center,t)-Vector2(0,64*sin(t*PI))
+			var size=Vector2(156,109)*lerpf(1. if g.ticket.special() else .4, .82,t)
+			draw_texture_rect(g.label[id].albedo_texture,Rect2(pos-size*.5,size),false)
+		return
 	var dist=g.tag_delta(g.cursor).length()
 	var color=HONEY if g.peeling and dist<=1 else Color("fff7deee")
 	if g.misdrop>0:color=Color("ff865c").lerp(color,1.0-g.misdrop/1.1)
@@ -611,7 +622,8 @@ func shop(g):
 	if catalog:
 		collection(g)
 		return
-	var details=["所有手动刀具每级增加 8% 切深","每级增加 %d%% 设备金"%g.Ticket.PACK_PERCENT,"调好厚度再启动，升级提高切片速度","切完后自动把袋子拉到底","选好标签后自动居中，手动贴正奖励更高"]
+	var mode=["一级 · 手选标签，机器贴齐","已可贴齐   →   二级 · 自动选标并贴齐","二级 · 套袋后自动选标并贴齐"][g.levels[4]]
+	var details=["所有手动刀具每级增加 8% 切深","每级增加 %d%% 设备金"%g.Ticket.PACK_PERCENT,"调好厚度再启动，升级提高切片速度","切完后自动把袋子拉到底",mode]
 	for i in 5:
 		var y=198+i*98
 		var cost=g.price(i)
@@ -623,8 +635,8 @@ func shop(g):
 			draw_rect(Rect2(at-Vector2(20,14),Vector2(40,28)),HONEY,false,2)
 			ear(at,0.53,HONEY)
 		text(title,373,y+44,22,PAPER,head)
-		if i<3:
-			for level in 3:
+		if g.PRICES[i].size()>1:
+			for level in g.PRICES[i].size():
 				pill(Rect2(512+level*25,y+32,20,7),HONEY if level<g.levels[i] else LOW,3)
 			if i<2 and g.levels[i]:text("+%d%%"%(g.levels[i]*[8,g.Ticket.PACK_PERCENT][i]),603,y+43,17,HONEY,mono)
 		text(details[i],373,y+77,17,MUTED)
@@ -633,7 +645,7 @@ func shop(g):
 			button(Rect2(801,y+29,126,49),"已开启" if active else "已暂停","toggle",i,3 if active else 0,17)
 		if cost>0:
 			button(Rect2(942,y+29,216,49),("升级" if g.levels[i] or i==0 else "购买")+"   "+g.euros(cost),"buy",i,1 if g.money>=cost else 4,17)
-		else:middle("已满级" if i<3 else "已安装",1050,y+60,18,MUTED)
+		else:middle("已满级" if g.PRICES[i].size()>1 else "已安装",1050,y+60,18,MUTED)
 		line(Vector2(280,y+100),Vector2(1160,y+100),LOW,1)
 	var inbox=g.inbox
 	pill(Rect2(280,707,68,68),INK,14)
@@ -943,7 +955,8 @@ func taproom(g):
 		if g.ticket.patience>0:current+="    "+clock_text(g.ticket.patience)
 	if g.state==g.CUT and g.auto_cut():current="切片机正在工作   %d / %d"%[g.cutn,g.pieces.size()]
 	if g.state==g.BAG:current="正在套袋"
-	if g.state==g.LABEL:current="切好了，等你回去贴标签。"
+	if g.state==g.LABEL:current="正在自动贴标" if g.auto_label() else "切好了，等你回去贴标签。"
+	if g.state in [g.SEAL,g.MOVE]:current="正在交单"
 	text(current,1056,146,18,PAPER,head)
 	var job=g.supply.active()
 	var progress="生产线待机" if g.supply.level else "后厨休息室   ·   员工专用"

@@ -803,6 +803,41 @@ func reel_test():
 	g.reset_game()
 	print("REELS PASS: four rolls, no old targets, hover, peel, cancel and retry")
 
+func label_machine_test():
+	g.reset_game()
+	g.sfx.muted=true
+	g.money=3600
+	g.buy(4)
+	assert(g.money==2400 and g.labeling and not g.auto_label())
+	run(2.)
+	while g.state==g.CUT:g.step_cut(true)
+	g.pull(500)
+	run(1.2)
+	assert(g.state==g.LABEL and g.price(4)==2400)
+	g.open_menu(2)
+	await shot("upgrade-label")
+	g.buy(4)
+	assert(g.auto_label() and g.money==0 and g.price(4)<0)
+	g.open_menu(0)
+	if full:reload_progress()
+	assert(g.state==g.LABEL and g.auto_label())
+	run(.16)
+	click(label_at(0))
+	assert(g.state==g.LABEL and not g.peeling)
+	await shot("auto-label")
+	g.toggle(4)
+	run(.8)
+	assert(g.state==g.LABEL and not g.labeling)
+	g.toggle(4)
+	run(.52)
+	assert(g.state==g.SEAL and g.orders==1 and g.money==48)
+	run(1.)
+	assert(g.money==48)
+	g.reset_game()
+	g.buy(4)
+	assert(not g.auto_label() and g.levels[4]==0)
+	print("LABEL MACHINE PASS: manual choice, purchase, pause, auto select, one payout, reset")
+
 func framing_test():
 	for r in [.37,.19,.66,.29]:
 		var left=1440.0
@@ -868,6 +903,7 @@ func start(scene):
 	unit_test()
 	if "--reels" in OS.get_cmdline_user_args():
 		await reel_test()
+		await label_machine_test()
 		get_tree().quit()
 		return
 	if "--brush" in OS.get_cmdline_user_args():
@@ -1266,6 +1302,7 @@ func start(scene):
 	await check_seeds()
 	await arrivals_test()
 	await reel_test()
+	await label_machine_test()
 	await brush_test()
 	await taproom_test()
 	await supply_scene_test()

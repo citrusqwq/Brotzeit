@@ -1,7 +1,7 @@
 extends "res://bakery.gd"
 
 enum { CUT, BAG, LABEL, SEAL, MOVE, ENTER, ORDER, IDLE }
-const PRICES=[[100,280,600],[150,300,500],[950,1600,2600],[750],[1200]]
+const PRICES=[[100,280,600],[150,300,500],[950,1600,2600],[750],[1200,2400]]
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
 const TOOLS=["锯齿面包刀","木工手锯","钢架弓锯"]
 const GEAR_COST=[[],[0,150,550],[0,200,400,850]]
@@ -49,6 +49,8 @@ const MOVE_TIME=0.78
 var stamped=0.0
 var tool=0
 var labeling=false
+const FEED_TIME=.36
+var tag_flight=0.
 var peeling=false
 var axis=0
 var axis_sample=Vector2.ZERO
@@ -438,6 +440,7 @@ func begin(id,slide,resume_mm=0):
 	stroke_dist=0.0;grain_clock=0.0
 	drawer_open=false;drawer_amount=0.0;peeling=false;picked_tag=-1
 	prepare_shape(id,resume_mm)
+	tag_flight=0.
 	state=ENTER if slide else CUT
 	phase=0.0;progress=0.0;drawn=0.0;cutn=0;raised=0.0;drag_z=0.0
 	playing=false;carrying=false;peeling=false;axis=0;key_target=0;misdrop=0
@@ -561,7 +564,7 @@ func buy(i):
 	if i==4:
 		labeling=true
 		dispenser.sync()
-	nudge(["手动切深提高至 +%d%%"%(levels[0]*8),"包装加成提高至 +%d%%"%(Ticket.PACK_PERCENT*levels[1]),"切片机已就位","自动套袋已开启","自动贴标已开启"][i])
+	nudge(["手动切深提高至 +%d%%"%(levels[0]*8),"包装加成提高至 +%d%%"%(Ticket.PACK_PERCENT*levels[1]),"切片机已就位","自动套袋已开启","自动选标已开启" if auto_label() else "自动贴齐已开启"][i])
 	sfx.play("ding",1.15)
 	sync_tool(0)
 	save()
@@ -573,6 +576,7 @@ func toggle(i):
 	if i==3:robot=not robot
 	if i==4:
 		labeling=not labeling
+		tag_flight=0.
 		dispenser.sync()
 	sync_tool(0)
 	save()
@@ -665,8 +669,23 @@ func tag_delta(at):
 func tag_available(id):
 	return id==ticket.item if ticket.special() else id in dispenser.stock
 
+func auto_label():
+	return labeling and levels[4]>=2
+
+func feed_label(dt):
+	if phase<.5 or not auto_label():return
+	if tag_flight==0.:
+		if not ticket.special():dispenser.take(ticket.item)
+		sfx.play("motor",1.56,-15)
+	tag_flight+=dt
+	if tag_flight>=FEED_TIME:
+		picked_tag=ticket.item
+		peeling=true
+		drop_tag(tag_center(),true)
+		tag_flight=0.
+
 func pick_tag(id):
-	if state!=LABEL or peeling or not tag_available(id):return
+	if state!=LABEL or auto_label() or peeling or not tag_available(id):return
 	if ticket.special() and phase<.42:return
 	picked_tag=id
 	peeling=true
@@ -878,7 +897,7 @@ func advance(dt):
 		if menu in [WAREHOUSE,VICTORY]:depot.update(dt)
 		if menu==PUB:
 			pub.update(dt)
-			if not auto_cut() and state not in [ORDER,BAG,LABEL]:return
+			if not auto_cut() and state not in [ORDER,BAG,LABEL,SEAL,MOVE]:return
 		elif menu!=WAREHOUSE or state not in [SEAL,MOVE]:return
 	dispenser.advance(dt)
 	brush.advance(dt)
@@ -922,6 +941,7 @@ func advance(dt):
 	elif state==LABEL:
 		group.position.x=lerpf(start_x,start_x-0.64,smoothstep(0,0.48,phase))
 		group.rotation.y=0.23*smoothstep(0,0.50,phase)
+		feed_label(dt)
 	elif state==SEAL:
 		for i in MARK_AT.size():
 			if previous<MARK_AT[i] and phase>=MARK_AT[i]:
