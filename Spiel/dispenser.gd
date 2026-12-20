@@ -1,5 +1,5 @@
 extends Node3D
-# A shared spindle holds the unlocked stock and a temporary reel for odd jobs.
+# Only bread is stocked here. Odd jobs arrive with one loose label.
 const RADIUS=.47
 const TURN=TAU/5
 const AXLE=Vector3(0,.70,-.09)
@@ -46,7 +46,7 @@ func build(owner):
 	g.cylinder(self,.077,3.55,AXLE,brass,"x")
 	g.cylinder(stand,.036,3.21,Vector3(0,.303,.544),g.gold,"x")
 	g.cylinder(machine,.056,3.24,Vector3(0,.414,.59),g.inox,"x")
-	for id in g.CN.size():
+	for id in g.NEED.size():
 		var roll=g.node(self,AXLE)
 		reels.append(roll)
 		feeds.append(0.)
@@ -76,10 +76,9 @@ func sync():
 	var ids=[]
 	for i in g.NEED.size():
 		if g.supply.shipped>=g.NEED[i]:ids.append(i)
-	if g.ticket.item>=4:ids.append(g.ticket.item)
 	if stock==ids:return
 	stock=ids
-	var pitch=minf(.755,3.03/stock.size())
+	var pitch=.755
 	for i in reels.size():
 		var slot=stock.find(i)
 		reels[i].visible=slot>=0
@@ -104,6 +103,7 @@ func source(id):
 	return g.camera.unproject_position(to_global(reels[id].position+Vector3(0,.17,.43)))
 
 func roll_at(point):
+	if g.ticket.special():return -1
 	var result=-1
 	var closest=1.
 	for id in stock:

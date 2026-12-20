@@ -394,7 +394,7 @@ func restore():
 		ticket.restore(dispatch[1])
 		inbox.restore(dispatch[2])
 	else:
-		ticket.number=order[0];ticket.item=order[1];ticket.width=order[2];ticket.labels=order[3]
+		ticket.number=order[0];ticket.item=order[1];ticket.width=order[2];ticket.labels=[ticket.item] if ticket.special() else order[3]
 		serial=ticket.number
 		inbox.defer_counter(rng)
 		inbox.defer_freight(rng)
@@ -660,7 +660,7 @@ func tag_delta(at):
 func pick_tag(id):
 	if state!=LABEL or not id in ticket.labels or phase<0.42:return
 	picked_tag=id
-	dispenser.take(id)
+	if not ticket.special():dispenser.take(id)
 	peeling=true
 	misdrop=0
 	sfx.play("film",1.33,-7)

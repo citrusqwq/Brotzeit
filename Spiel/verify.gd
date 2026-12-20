@@ -729,6 +729,15 @@ func unit_test():
 		assert(order.labels.count(order.item)==1 and order.width in range(8,19))
 		for id in order.labels:assert(g.NEED[id]<=level and order.labels.count(id)==1)
 		assert(order.labels.size()==mini(3,order.bread_count()))
+	for i in 3:
+		var found=[1,1,1]
+		found[i]=0
+		order.issue(16,16,found,g.rng)
+		assert(order.item==i+4 and order.labels==[order.item])
+		var old_slip=order.store()
+		old_slip.labels=[1,order.item,2]
+		order.restore(old_slip)
+		assert(order.labels==[order.item])
 	order.item=0
 	order.width=12
 	var full_pay=order.grade(0,[12,12,12],0,true,false,0)
@@ -1022,9 +1031,13 @@ func start(scene):
 		g.pull(500)
 		run(1)
 		assert(g.state==g.LABEL)
-		for id in g.ticket.labels:assert(g.ui.tag_at(g.dispenser.source(id))==id)
+		if g.ticket.special():
+			assert(g.ticket.labels==[g.ticket.item] and g.ticket.item not in g.dispenser.stock)
+			for id in g.dispenser.stock:assert(g.ui.tag_at(g.dispenser.source(id))==-1)
+		else:
+			for id in g.ticket.labels:assert(g.ui.tag_at(g.dispenser.source(id))==id)
 		if index==9:assert(g.dispenser.stock==[0,1,2])
-		if index==11:assert(g.ticket.item in g.dispenser.stock and g.ticket.item>=4)
+		if index==11:assert(g.dispenser.stock==[0,1,2] and g.ticket.special())
 		if index==9 or index==11:await shot("labels%d"%index)
 		var choice=g.ticket.item
 		if index==9:
@@ -1041,7 +1054,7 @@ func start(scene):
 			await shot("labeller")
 			run(2.25)
 			assert(g.state==g.LABEL)
-		mouse(g.dispenser.source(choice) if index in [11,13] else label_at(choice),true)
+		mouse(g.dispenser.source(choice) if index==13 and not g.ticket.special() else label_at(choice),true)
 		mouse(g.tag_center()+Vector2(74 if index==8 else 0,0),false)
 		assert(g.state==g.SEAL and g.ticket.marks==[true,true,index!=9,index!=8])
 		run(1)

@@ -474,7 +474,7 @@ func peel(g):
 	for i in n:
 		var kind=g.ticket.labels[i]
 		var r=tag_rect(i)
-		var origin=g.dispenser.source(kind)
+		var origin=r.get_center()+Vector2(185,0) if g.ticket.special() else g.dispenser.source(kind)
 		var hot=not g.peeling and slide==0 and tag_at(g.cursor)==kind
 		if hot:r.position.x-=7
 		if slide>0.:
@@ -488,8 +488,11 @@ func peel(g):
 		if slide>0.:draw_set_transform(Vector2.ZERO,0)
 	if g.peeling:
 		var id=g.picked_tag
-		var feed=smoothstep(.15,.29,g.dispenser.feeds[id])
-		var pos=g.cursor.lerp(g.dispenser.source(id),feed)
+		var feed=0.
+		var pos=g.cursor
+		if not g.ticket.special():
+			feed=smoothstep(.15,.29,g.dispenser.feeds[id])
+			pos=g.cursor.lerp(g.dispenser.source(id),feed)
 		var size=Vector2(144,100)*(1.-.7*feed)
 		var sr=Rect2(pos-size*.5,size)
 		draw_texture_rect(g.label[g.picked_tag].albedo_texture,sr,false,Color(1,1,1,0.73))

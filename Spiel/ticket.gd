@@ -81,9 +81,14 @@ func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false):
 func entry(id,mm,amount):
 	return {"item":id,"width":mm,"qty":amount,"done":0,"auto":false}
 
+func special():
+	return item>=UNLOCK.size()
+
 func shuffle_labels():
+	if special():
+		labels=[item]
+		return
 	var count=bread_count()
-	# The right answer is always present, even on a one-off novelty order.
 	var others=range(count)
 	others.erase(item)
 	others.shuffle()
@@ -128,8 +133,8 @@ func restore(data):
 	lines=data.lines
 	row=data.row
 	value=data.value
-	labels=data.labels
 	item=lines[row].item
+	labels=[item] if special() else data.labels
 	width=lines[row].width
 	rejected=data.rejected
 	letter=data.letter
