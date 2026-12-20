@@ -12,6 +12,7 @@ var lever
 var stream
 var pour_sound
 var cup
+var glass
 var sip=preload("res://sip.gd").new()
 var bands=[]
 var fizz=[]
@@ -139,17 +140,28 @@ func build_sound():
 	add_child(pour_sound)
 
 func build_glass(gold):
-	var glass=ShaderMaterial.new()
+	glass=ShaderMaterial.new()
 	glass.shader=Shader.new()
 	glass.shader.code="""
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+uniform float close_up;
+instance uniform bool foot=false;
+varying vec3 pos;
+void vertex(){pos=VERTEX;}
 void fragment(){
-	float rim=pow(1.0-abs(dot(NORMAL,VIEW)),2.2);
+	float rim=pow(clamp(1.0-abs(dot(NORMAL,VIEW)),0.,1.),2.2+close_up*1.6);
 	float window=0.42*(1.0-smoothstep(0.005,0.055,abs(NORMAL.x+0.74)))
 		+0.36*(1.0-smoothstep(0.003,0.028,abs(NORMAL.x-0.64)));
 	ALBEDO=vec3(0.9,0.98,1.0);
-	ALPHA=0.043+rim*.74+window;
+	ALPHA=0.043+rim*(.74-.34*close_up)+window*(1.-.44*close_up);
+	if(foot && close_up>0.){
+		float d=length(pos.xz);
+		float ring=1.-smoothstep(.0,.022,abs(d-.345));
+		float shine=smoothstep(.19,.42,d)*(.6+pos.x);
+		ALBEDO=mix(ALBEDO,vec3(.39,.55,.57)+shine+ring*.32,close_up);
+		ALPHA+=close_up*(.16+.17*ring+.10*shine);
+	}
 }
 """
 	var amber=ShaderMaterial.new()
@@ -181,7 +193,8 @@ void fragment() {
 			bands.append(b)
 	var wall=g.geo(cup,g.solid(mesh,glass),null)
 	wall.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	g.cylinder(cup,.456,.12,Vector3(0,.16,0),glass)
+	var foot=g.cylinder(cup,.456,.12,Vector3(0,.16,0),glass)
+	foot.set_instance_shader_parameter("foot",true)
 	ring_at(.138,.438,.03,glass)
 	ring_at(BASE+HEIGHT,.622,.018,glass)
 	for dh in [-.012,.012]:

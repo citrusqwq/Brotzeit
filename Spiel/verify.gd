@@ -310,6 +310,19 @@ func next_counter(extra=0.0):
 	if g.state==g.IDLE:run(g.inbox.counter_in+.05)
 	if g.state==g.ORDER and g.receipt_age<extra:run(extra-g.receipt_age)
 
+# During a swallow the lower rim should stay immediately under the
+# centre of the frame, with the far rim tipping up, never to the side.
+func check_sip_view():
+	var pub=g.pub
+	var cam=pub.cam
+	var lip=pub.sip.lip
+	var far_lip=Vector3.UP*(pub.BASE+pub.HEIGHT)*2.-lip
+	var near_pixel=cam.unproject_position(pub.cup.to_global(lip))
+	var far_pixel=cam.unproject_position(pub.cup.to_global(far_lip))
+	assert(absf(near_pixel.x-720.)<2 and absf(far_pixel.x-720.)<2)
+	assert(near_pixel.y>=895 and near_pixel.y<940 and far_pixel.y<near_pixel.y-100.)
+	return far_pixel.y
+
 func taproom_test():
 	g.reset_game()
 	g.supply.shipped=46
@@ -345,10 +358,16 @@ func taproom_test():
 	assert(g.pub.stage==g.pub.DRINKING)
 	g.pub.press()
 	g.pub.release()
-	run(.62)
+	run(.35)
+	await shot("approach")
+	run(.25)
 	await shot("lift")
-	run(.60)
+	run(.30)
+	var first_height=check_sip_view()
+	await shot("first-sip")
+	run(.30)
 	assert(g.pub.sip.next_sound==2 and g.pub_drinks==0)
+	assert(check_sip_view()<first_height)
 	await shot("drink")
 	g.open_menu(0)
 	run(.1)
@@ -357,10 +376,16 @@ func taproom_test():
 	run(.44)
 	await shot("last-gulp")
 	assert(g.pub.sip.next_sound==3)
-	run(1.4)
+	run(.25)
+	assert(check_sip_view()<first_height)
+	await shot("finish-drink")
+	run(.45)
+	await shot("put-down")
+	run(.72)
 	await shot("empty-glass")
 	assert(g.pub.stage==g.pub.EMPTY and g.pub_drinks==1)
 	assert(g.pub.cup.transform==Transform3D.IDENTITY and not g.pub.liquid)
+	assert(g.pub.cam.transform.is_equal_approx(g.pub.sip.rest_view) and g.pub.sip.reach==0.)
 	g.pub.press()
 	g.pub.release()
 	run(.8)
@@ -390,6 +415,7 @@ func taproom_test():
 		reload_progress()
 		g.open_menu(g.PUB)
 		assert(g.pub.stage==g.pub.DRINKING and g.pub.sip.next_sound==1)
+		check_sip_view()
 		run(1.2)
 		assert(g.pub.stage==g.pub.EMPTY and g.pub_drinks==2)
 		space.pressed=false
@@ -417,7 +443,7 @@ func taproom_test():
 	g.open_menu(0)
 	g.reset_game()
 	assert(g.pub_best==0 and g.pub_drinks==0 and g.pub_serving.is_empty())
-	print("TAPROOM PASS: foam, lift, sips, refill, count, overflow, score, arrivals, motor, return, reset")
+	print("TAPROOM PASS: foam, first-person lift, centred sips, camera reset, refill, count, overflow, score, arrivals, motor, return, reset")
 
 func arrivals_test():
 	g.reset_game()

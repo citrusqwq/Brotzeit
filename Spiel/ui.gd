@@ -837,7 +837,7 @@ func victory(g,x):
 func taproom(g):
 	var pub=g.pub
 	draw_texture_rect(topfade,Rect2(0,0,1440,208),false)
-	draw_texture_rect(botfade,Rect2(0,753,1440,147),false)
+	draw_texture_rect(botfade,Rect2(0,753,1440,147),false,Color(1,1,1,1.-pub.sip.reach))
 	text("Brotzeit",54,87,46,PAPER,logo)
 	text("P A U S E N R A U M    /    0,0 %",56,124,15,HONEY,mono)
 	pill(Rect2(45,180,368,407),Color("0f202af4"),18,true)

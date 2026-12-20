@@ -1,12 +1,17 @@
 extends RefCounted
-# Hold the near rim to the camera. The glass tips around this point, while
-# the beer surface stays horizontal in the room.
-const TOWARD=Vector3(-.69,0,.724)
+# The near edge of the glass stays at the player's lower lip during a sip.
+const MOUTH_DISTANCE=4.4
+const MOUTH_Y=1.02
 const TIMES=[.70,1.10,1.53]
 const SAMPLES=48
 var elapsed=0.0
 var next_sound=0
 var angles=[]
+var camera
+var glass
+var reach=0.
+var rest_view
+var pitch_axis
 var lip
 var rim_radius
 var base
@@ -22,7 +27,17 @@ func build(g,cup,room):
 	base=room.BASE
 	height=room.HEIGHT
 	rim_radius=profile[-1].y
-	lip=Vector3.UP*(base+height)+TOWARD*rim_radius
+	glass=room.glass
+	camera=room.cam
+	camera.attributes=CameraAttributesPractical.new()
+	camera.attributes.dof_blur_far_distance=8.5
+	camera.attributes.dof_blur_far_transition=5.
+	camera.attributes.dof_blur_far_enabled=true
+	camera.attributes.dof_blur_amount=0.
+	rest_view=camera.transform
+	pitch_axis=rest_view.basis.x
+	var toward=rest_view.basis.z.slide(Vector3.UP).normalized()
+	lip=Vector3.UP*(base+height)+toward*rim_radius
 	var mesh=g.mesh_data()
 	for j in profile.size():
 		var p=profile[j]
@@ -55,10 +70,10 @@ func volume(angle,level):
 	var sum=0.
 	for disc in discs:
 		var d=level-c*disc.x
-		var reach=s*disc.y
-		if d>=reach:sum+=PI*disc.y*disc.y
-		elif d> -reach:
-			var x=d/reach
+		var span=s*disc.y
+		if d>=span:sum+=PI*disc.y*disc.y
+		elif d> -span:
+			var x=d/span
 			sum+=(acos(-x)+x*sqrt(maxf(0,1.-x*x)))*disc.y*disc.y
 	return sum
 
@@ -87,6 +102,10 @@ func start(liquid,foam,at):
 	while next_sound<count and TIMES[next_sound]<=elapsed:next_sound+=1
 
 func reset(cup):
+	reach=0.
+	camera.attributes.dof_blur_amount=0.
+	glass.set_shader_parameter("close_up",reach)
+	camera.transform=rest_view
 	cup.transform=Transform3D.IDENTITY
 	drink.hide()
 
@@ -98,20 +117,29 @@ func advance(cup,sfx,dt):
 	if next_sound<count and elapsed>=TIMES[next_sound]:
 		sfx.play("gulp%d"%next_sound,1.0,-5,true)
 		next_sound+=1
-	var lift=smoothstep(.0,.64,elapsed)
+	var lift=smoothstep(.0,.68,elapsed)
 	var back=smoothstep(lower,lower+.8,elapsed)
-	var tilt=angles[0]*smoothstep(.26,.70,elapsed)
+	var tilt=angles[0]*smoothstep(.25,.70,elapsed)
 	var bob=0.
 	for i in count:
 		var part=smoothstep(TIMES[i],TIMES[i]+.32,elapsed)
 		tilt+=(angles[i+1]-angles[i])*part
 		bob+=sin(part*PI)
 	var angle=tilt*(1.-smoothstep(lower,lower+.64,elapsed))
-	var rotation=Basis(Vector3.UP.cross(TOWARD).normalized(),angle)
-	var mouth=lip.lerp(Vector3(-.75,3.94-.065*bob,4.0+1.6*sin(tilt)),lift*(1.-back))
-	# Clear the nozzle before lifting the rim.
-	mouth.y=lerpf(lip.y,mouth.y,smoothstep(.14,.46,elapsed))+.1*sin(lift*PI)
-	cup.transform=Transform3D(rotation,mouth-rotation*lip)
+	var rotation=Basis(pitch_axis,angle)
+	reach=lift*(1.-back)
+	camera.attributes.dof_blur_amount=.125*smoothstep(.35,.95,reach)
+	glass.set_shader_parameter("close_up",reach)
+	# Look up a little as the bottom lifts. Keep the point of contact
+	# fixed in eye space so the glass never drifts sideways between gulps.
+	var pitch=reach*(.012+.072*smoothstep(.45,1.64,angle)+.007*bob)
+	camera.transform=rest_view*Transform3D(Basis(Vector3.RIGHT,pitch),Vector3.ZERO)
+	var half_frame=MOUTH_DISTANCE*tan(deg_to_rad(camera.fov)*.5)
+	var mouth=camera.transform*Vector3(0,-MOUTH_Y*half_frame,-MOUTH_DISTANCE)
+	var travel=reach*(1.+.62*(1.-reach))
+	var contact=lip.lerp(mouth,travel)
+	contact.y+=.62*sin(travel*PI)
+	cup.transform=Transform3D(rotation,contact-rotation*lip)
 	drink.visible=tilt<PI*.5
 	if drink.visible:
 		var level=brim(tilt)
@@ -124,5 +152,6 @@ func advance(cup,sfx,dt):
 				else:level=mid
 		material.set_shader_parameter("up",rotation.inverse()*Vector3.UP)
 		material.set_shader_parameter("level",level)
+		material.set_shader_parameter("tilt",tilt)
 		material.set_shader_parameter("head",head*(1.-smoothstep(angles[0],PI*.5,tilt)))
 	return false
