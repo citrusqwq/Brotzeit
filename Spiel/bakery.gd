@@ -48,12 +48,21 @@ var rng=RandomNumberGenerator.new()
 var machine_base
 var cache={}
 
+# The desktop distribution includes a Chinese fallback for systems
+# without installed CJK fonts. Source builds can use local fonts.
+const CJK_PATH="res://fonts/NotoSansSC.ttf"
+var cjk_fallback:FontFile
+
 func makefont(names,bold=false,italic=false):
 	var f=SystemFont.new()
 	f.font_names=PackedStringArray(names)
 	f.font_weight=700 if bold else 500
 	f.font_italic=italic
 	f.allow_system_fallback=true
+	if cjk_fallback==null and FileAccess.file_exists(CJK_PATH):
+		cjk_fallback=FontFile.new()
+		cjk_fallback.data=FileAccess.get_file_as_bytes(CJK_PATH)
+	if cjk_fallback!=null:f.fallbacks=[cjk_fallback]
 	return f
 
 func node(p,where=Vector3.ZERO):
