@@ -1007,12 +1007,26 @@ func unit_test():
 		if n!=15:assert(paid<full_pay)
 	print("PASS: unlock gates, tags, all 16 score combinations")
 
+func check_bag_clearance():
+	var roll=g.roll
+	var corner=roll.hem.global_position
+	assert(corner.x < -5.44 and absf(corner.y+.36)<.03)
+	assert(roll.hit(g.camera.unproject_position(corner)))
+	for i in 36:
+		g.drawn=i*.01
+		roll.sync()
+		var end=roll.hem.global_position
+		assert(end.x < -5.44 or end.y>.02)
+	g.drawn=0.
+	roll.sync()
+
 func bag_test():
 	g.reset_game()
 	g.sfx.muted=true
 	run(2.)
 	await shot("loaf")
 	cut_all()
+	check_bag_clearance()
 	var grip=g.roll.grip()
 	assert(g.roll.hit(grip) and not g.bagmesh.visible and g.drawn==0.)
 	mouse(Vector2(752,478),true)
@@ -1051,9 +1065,10 @@ func bag_test():
 	g.begin(2,false)
 	cut_all()
 	await shot("busy")
-	mouse(g.roll.grip(),true)
+	var hem=g.camera.unproject_position(g.roll.hem.global_position)
+	mouse(hem,true)
 	drag(Vector2(111,0))
-	mouse(g.roll.grip(),false)
+	mouse(hem+Vector2(111,0),false)
 	run(.15)
 	assert(g.state==g.BAG and absf(g.drawn-111./480.)<.001)
 	g.money=750
