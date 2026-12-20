@@ -22,7 +22,9 @@ var gold
 var inox
 var boards=[]
 const MIRROR=4
-const BOARDS=["枫木原板","胡桃木拼花","薄荷海岸","黑金岩板","魔镜砧板"]
+const GOLD_BOARD=5
+const GOLD_FLAKE=10
+const BOARDS=["枫木原板","胡桃木拼花","薄荷海岸","黑金岩板","魔镜砧板","黄金砧板"]
 var bark=[]
 var inside=[]
 var skin_img=[]
@@ -331,11 +333,52 @@ void fragment() {
 	rim(parent,gold,.26,.061,.32)
 	timber(parent,5.434,2.924,.044,.56,Vector3(0,-.23,0),gold,.009)
 
+func create_gold_board(parent):
+	# A brushed brass surface with a stamped diamond border and wheat ears.
+	var face=ShaderMaterial.new()
+	face.shader=Shader.new()
+	face.shader.code="""
+shader_type spatial;
+float wheat(vec2 p) {
+	float stem=1.-smoothstep(.012,.024,abs(p.x));
+	stem*=1.-smoothstep(.29,.31,abs(p.y));
+	vec2 q=vec2(abs(p.x)-.093,mod(p.y+.06,.135)-.0675);
+	float leaf=length(vec2(q.x*8.,(q.y-.72*q.x)*22.));
+	float grains=(1.-smoothstep(.82,1.,leaf))*step(-.23,p.y)*step(p.y,.31);
+	return max(stem,grains);
+}
+void fragment() {
+	vec2 p=(UV-.5)*vec2(10.86,5.84);
+	float v=p.x+.47*p.y;
+	float shine=.5+.5*cos(v*1.35+.8);
+	float grain=fract(sin(dot(floor(p*vec2(2.,95.)),vec2(17.1,83.8)))*426.7);
+	vec3 brass=mix(vec3(.48,.176,.025),vec3(.98,.56,.11),.18+.59*shine+.12*grain);
+	vec2 q=vec2(abs(p.x)-4.42,p.y);
+	float d=length(q);
+	float edge=abs(d-.43);
+	float badge=(1.-smoothstep(.41,.44,d));
+	float mark=max(1.-smoothstep(.018,.031,edge),wheat(q)*badge);
+	vec2 strip=vec2(abs(mod(p.x+.14,.28)-.14),abs(abs(p.y)-2.55));
+	float diamond=(1.-smoothstep(.087,.105,strip.x+strip.y))*step(abs(p.x),4.63);
+	brass*=1.-.52*badge;
+	ALBEDO=mix(brass,vec3(1.,.76,.29),max(mark,diamond));
+	ROUGHNESS=.35;
+	METALLIC=.37;
+}
+"""
+	timber(parent,5.43,2.92,.36,.46,Vector3.ZERO,face,.085)
+	rim(parent,mat("773f0d",.36,.3),.2,.038,.29)
+	rim(parent,mat("ffdd87",.27,.42),.52,.032,.24)
+	timber(parent,5.435,2.925,.098,.46,Vector3(0,-.218,0),mat("65391d",.4,.4),.012)
+
 func create_boards(wood):
 	# A common contact plane keeps slices, shadows and the motor aligned.
 	for i in BOARDS.size():
 		var parent=node(self)
 		boards.append(parent)
+		if i==GOLD_BOARD:
+			create_gold_board(parent)
+			continue
 		if i==MIRROR:
 			create_mirror(parent)
 			continue
@@ -412,6 +455,11 @@ func create_space():
 		styles.append(mat(ACCENT[i]))
 		label.append(make_label(i))
 	for c in ["a26532","673217","db9c52","e7bc78","ffe0a2","7aab27","ffb526","ffe053","542a1b","fcf5e6"]:matter.append(mat(c))
+	var flake=mat("ffcf0a",.24,.15)
+	flake.emission_enabled=true
+	flake.emission=Color("fba913")
+	flake.emission_energy_multiplier=.72
+	matter.append(flake)
 	create_knife()
 	tools.append(knife)
 	create_saws()

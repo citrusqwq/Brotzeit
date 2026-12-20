@@ -415,7 +415,11 @@ func header(g):
 	var cash=g.euros(g.money)
 	middle(localize("设备金"),1210,44,15,MUTED,head)
 	middle(cash,1210,75,27 if cash.length()<9 else 23,HONEY,small)
-	if g.state==g.SEAL and g.stamped>=g.STAMP_AT:
+	if g.gold_time>0:
+		var alpha=smoothstep(0.,.32,g.gold_time)
+		pill(Rect2(1133,87,154,33),Color(Color("453321"),alpha),12)
+		middle(localize("金屑  +")+g.euros(g.gold_gain),1210,110,17,Color(HONEY,alpha),head,142)
+	elif g.state==g.SEAL and g.stamped>=g.STAMP_AT:
 		var a=1.0-smoothstep(g.seal_time()-.15,g.seal_time(),g.stamped)
 		var label=localize("本单  ")+g.euros(g.ticket.payout)
 		if g.ticket.qty>1:
@@ -854,22 +858,27 @@ func tool_collection(g):
 
 func board_collection(g):
 	for i in boards.size():
-		var special=i==g.MIRROR
+		var special=i in [g.MIRROR,g.GOLD_BOARD]
 		var x=276+int(i%2)*452
 		var y=282+floori(i/2.0)*169
-		pill(Rect2(x,y,888 if special else 436,156),Color("153646") if special else INK,14)
+		var background=INK
+		if special:background=Color("153646" if i==g.MIRROR else "453321")
+		pill(Rect2(x,y,436,156),background,14)
 		pill(Rect2(x+10,y+10,219,136),Color("304749") if i==g.board_id else Color("2a3b4b"),10)
 		text("0%d"%(i+1),x+21,y+34,16,HONEY if special else MUTED,mono)
 		draw_texture_rect(boards[i],Rect2(x-7,y+6,244,139),false)
 		if special:
-			text(localize(g.BOARDS[i]),x+258,y+49,22,HONEY,head)
-			text(localize("同款面包还差至少 2 袋时"),x+258,y+85,17,PAPER,body,408)
-			text(localize("每装好一袋，有 50% 概率复制一袋"),x+258,y+113,17,PAPER,body,408)
-			gear_button(g,i,Rect2(x+697,y+54,175,48))
+			var first="同款还差至少 2 袋" if i==g.MIRROR else "切片掉落黄金屑"
+			var second="50% 概率多装 1 袋" if i==g.MIRROR else "扫出 %d 粒得 %s"
+			middle(localize(g.BOARDS[i]),x+333,y+30,20,HONEY,head,192)
+			middle(localize(first),x+333,y+55,16,PAPER,body,194)
+			var detail=localize(second)
+			if i==g.GOLD_BOARD:detail=detail%[g.FLAKES_PER_CENT,g.euros(1)]
+			middle(detail,x+333,y+77,16,PAPER,body,194)
 		else:
 			middle(localize(g.BOARDS[i]),x+334,y+41,21,PAPER,head,187)
 			middle([localize("浅色枫木"),localize("端纹胡桃木"),localize("双色树脂"),localize("金边深色岩板")][i],x+334,y+70,16,MUTED,null,185)
-			gear_button(g,i,Rect2(x+245,y+91,175,48))
+		gear_button(g,i,Rect2(x+245,y+91,175,48))
 
 func hit(at):
 	var g=game

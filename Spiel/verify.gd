@@ -868,6 +868,76 @@ func drag_brush(x,z):
 	move.position=g.camera.unproject_position(Vector3(x,0,z))
 	g._input(move)
 
+func gold_test():
+	g.reset_game()
+	g.sfx.muted=true
+	g.money=800
+	g.open_menu(3)
+	g.ui.category=2
+	await shot("gold-shop")
+	if full:g.get_gear(2,g.GOLD_BOARD)
+	else:click(Vector2(1050,738))
+	assert(g.money==0 and g.board_id==g.GOLD_BOARD and g.boards[g.GOLD_BOARD].visible)
+	g.open_menu(0)
+	g.inbox.counter_in=100.
+	g.levels=[0,0,4,1,2]
+	g.motor=true
+	g.robot=true
+	g.labeling=true
+	run(2.)
+	g.start_motor()
+	run(1.7)
+	assert(g.shavings.size()>0)
+	for chip in g.shavings:assert(chip.tint==g.GOLD_FLAKE)
+	await shot("gold-cut")
+	run(5.)
+	assert(g.state==g.IDLE and g.supply.shipped==1 and g.money==48)
+	var total=0
+	for i in g.crumbs.occupied:
+		assert(g.crumbs.mass[i]>>4==g.GOLD_FLAKE)
+		total+=g.crumbs.gold_counts[i]
+	assert(total>=14*12)
+	await shot("gold")
+	var handle=g.camera.unproject_position(g.brush.to_global(Vector3(1.42,.58,0)))
+	mouse(handle,true)
+	assert(g.brush.held)
+	drag_brush(2.4,1.9)
+	drag_brush(.6,1.9)
+	assert(g.money==48)
+	for z in [2.4,1.9,1.4,.9,.4,-.1,-.6,-1.1,-1.6,-2.1,-2.6]:
+		drag_brush(5.96,z)
+		drag_brush(-5.96,z)
+		run(.03)
+	mouse(Vector2(293,510),false)
+	run(.42)
+	var swept=total
+	for amount in g.crumbs.gold_counts.values():swept-=amount
+	assert(swept>total*.9 and (g.money-48)*g.FLAKES_PER_CENT+g.gold_remainder==swept)
+	await shot("gold-swept")
+	# Saturate a mixed pile and switch boards. A full particle pool must not cap payment.
+	g.clear_crumbs()
+	g.gold_remainder=0
+	var before=g.money
+	for i in 60:
+		g.crumbs.settle(Vector3.ZERO,.03,g.GOLD_FLAKE if i<39 else 0)
+	g.get_gear(2,0)
+	if full:reload_progress()
+	assert(g.board_id==0 and g.money==before)
+	g.spawn_crumbs(40,2.,.22)
+	g.crumbs.sweep(Vector2(-1,0),Vector2(6,0))
+	assert(g.money==before+1 and g.gold_remainder==19 and g.crumbs.gold_counts.is_empty())
+	if full:
+		g.save()
+		reload_progress()
+	g.crumbs.sweep(Vector2(-1,0),Vector2(6,0))
+	assert(g.money==before+1 and g.gold_remainder==19)
+	g.crumbs.settle(Vector3.ZERO,.02,g.GOLD_FLAKE)
+	g.crumbs.sweep(Vector2(-1,0),Vector2(6,0))
+	assert(g.money==before+2 and g.gold_remainder==0)
+	g.reset_game()
+	assert(g.money==0 and g.crumbs.gold_counts.is_empty() and not g.owned_boards[g.GOLD_BOARD])
+	print("GOLD PASS: ",total," flakes, ",swept," swept, value conserved on merge, switch and reload")
+
 func brush_test():
 	g.reset_game()
 	g.sfx.muted=true
@@ -1071,12 +1141,12 @@ func mirror_test():
 		g.owned_boards.pop_back()
 		g.save()
 		reload_progress()
-		assert(g.owned_boards.size()==5 and not g.owned_boards[g.MIRROR])
+		assert(g.owned_boards.size()==g.BOARDS.size() and not g.owned_boards[g.MIRROR])
 	g.open_menu(3)
 	g.ui.category=2
 	await shot("mirror-shop")
 	if full:g.get_gear(2,g.MIRROR)
-	else:click(Vector2(1050,698))
+	else:click(Vector2(610,738))
 	assert(g.money==0 and g.board_id==g.MIRROR and g.boards[g.MIRROR].visible)
 	g.open_menu(0)
 	g.supply.shipped=16
@@ -1494,6 +1564,11 @@ func start(scene):
 		get_tree().quit()
 		return
 	unit_test()
+	if "--gold" in OS.get_cmdline_user_args():
+		await gold_test()
+		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
+		get_tree().quit()
+		return
 	if "--mirror" in OS.get_cmdline_user_args():
 		await mirror_test()
 		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
@@ -1879,7 +1954,7 @@ func start(scene):
 		g.tool=0;g.board_id=0;g.reward_sound=true;g.money=0
 		reload_progress()
 		assert(g.board_id==2 and g.tool==2 and not g.reward_sound and g.money==1445)
-		assert(g.owned_boards==[true,true,true,false,false] and g.owned_tools==[true,true,true])
+		assert(g.owned_boards==[true,true,true,false,false,false] and g.owned_tools==[true,true,true])
 	if g.ticket.needs_choice():g.choose(0)
 	run(2.1)
 	assert(g.state==g.CUT)
@@ -1910,7 +1985,7 @@ func start(scene):
 		reload_progress()
 		assert(g.money==60 and g.owned_tools==[true,true,true] and g.tool==2 and g.levels[0]==0 and g.board_id==0)
 	g.reset_game()
-	assert(g.owned_tools==[true,false,false] and g.owned_boards==[true,false,false,false,false] and g.board_id==0)
+	assert(g.owned_tools==[true,false,false] and g.owned_boards==[true,false,false,false,false,false] and g.board_id==0)
 	g.get_gear(1,2)
 	assert(g.money==0 and g.tool==0)
 	g.money=550
@@ -1939,6 +2014,7 @@ func start(scene):
 	await label_machine_test()
 	await pastry_test()
 	await brush_test()
+	await gold_test()
 	await taproom_test()
 	await supply_scene_test()
 	print("RECEIPT PASS: marks on beat, pause, perfect and partial stamps, next slip")

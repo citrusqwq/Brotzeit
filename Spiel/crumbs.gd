@@ -8,6 +8,9 @@ const STEP=.09
 const OFFSET=Vector2(WIDTH,HEIGHT)*.5
 const REACH=Vector2i(10,5)
 var mass=PackedByteArray()
+# Pile size is capped for drawing. Keep the actual number of gold flakes
+# separately so compressing a pile or mixing colours cannot change its value.
+var gold_counts={}
 var slots=PackedInt32Array()
 var occupied=PackedInt32Array()
 var palette
@@ -36,14 +39,16 @@ func count():
 
 func clear():
 	mass.fill(0)
+	gold_counts.clear()
 	occupied.clear()
 	multimesh.visible_instance_count=0
 
-func restore(data):
+func restore(data,saved_gold={}):
 	clear()
 	if not data is PackedByteArray or data.size()!=CELLS:return
 	for i in CELLS:
-		if (data[i]&15)>0 and (data[i]>>4)<palette.size():deposit(i,data[i])
+		if (data[i]&15)>0 and (data[i]>>4)<palette.size():
+			deposit(i,data[i],saved_gold.get(i,0) if data[i]>>4==game.GOLD_FLAKE else 0)
 
 func cell(p):
 	return Vector2i((p/STEP+OFFSET).floor())
@@ -58,19 +63,21 @@ func settle(pos,r,tint):
 			if q.x<0 or q.x>=WIDTH or q.y<0 or q.y>=HEIGHT:continue
 			var neighbour=q.y*WIDTH+q.x
 			if (mass[neighbour]&15)<(mass[i]&15):i=neighbour
-	deposit(i,(tint<<4)|clampi(roundi(r*120),1,5))
+	deposit(i,(tint<<4)|clampi(roundi(r*120),1,5),1 if tint==game.GOLD_FLAKE else 0)
 
-func deposit(i,amount):
+func deposit(i,amount,flakes):
 	var weight=amount&15
 	if mass[i]:
 		var old=mass[i]&15
-		if old==15:return
+		if old==15 and not flakes:return
 		if old>=weight:amount=mass[i]
 		weight=mini(15,weight+old)
 	else:
 		slots[i]=count()
 		occupied.append(i)
 		multimesh.visible_instance_count=count()
+	if flakes:gold_counts[i]=gold_counts.get(i,0)+flakes
+	if gold_counts.has(i):amount=game.GOLD_FLAKE<<4
 	mass[i]=(amount&240)|weight
 	draw_chip(i)
 
@@ -80,10 +87,15 @@ func draw_chip(i):
 	var x=(i%WIDTH+.5-OFFSET.x)*STEP+((h&255)-128)*.00024
 	var z=(floori(float(i)/WIDTH)+.5-OFFSET.y)*STEP+(((h>>8)&255)-128)*.00024
 	var r=(.007+.007*(mass[i]&15)**.8)*(.84+(h&31)*.009)
+	var tint=mass[i]>>4
+	var color=palette[tint].albedo_color
+	if tint==game.GOLD_FLAKE:
+		r*=1.45
+		color=[Color(2.,1.26,.04),Color(1.7,.58,.008),Color(2.,1.75,.29)][h%3]
 	var rot=Basis(Vector3.UP,(h>>16)*.013)*Basis(Vector3.RIGHT,(h&7)*.12)
 	var shape=rot.scaled_local(Vector3(1.6,1.,1.05)*r)
 	multimesh.set_instance_transform(slots[i],Transform3D(shape,Vector3(x,r*.6,z)))
-	multimesh.set_instance_color(slots[i],palette[mass[i]>>4].albedo_color)
+	multimesh.set_instance_color(slots[i],color)
 
 func remove(i):
 	# Keep the visible instance range dense when the brush moves a chip.
@@ -102,13 +114,16 @@ func sweep(a,b):
 	var start=cell(a)
 	var delta=cell(b)-start
 	var steps=maxi(abs(delta.x),abs(delta.y))
+	var collected=0
 	var previous=start
 	for j in range(1,steps+1):
 		var next=start+Vector2i((Vector2(delta)*j/steps).round())
-		push(previous,next-previous)
+		collected+=push(previous,next-previous)
 		previous=next
+	if collected:game.collect_gold(collected)
 
 func push(center,d):
+	var collected=0
 	# Visit the leading edge first so a crumb moves only once per step.
 	var lo=(center-REACH).max(Vector2i.ZERO)
 	var hi=(center+REACH).min(Vector2i(WIDTH-1,HEIGHT-1))
@@ -122,10 +137,15 @@ func push(center,d):
 			if (Vector2(p-center)*STEP/Vector2(.87,.41)).length_squared()>1.:continue
 			var target=p+d
 			var amount=mass[i]
+			var flakes=gold_counts.get(i,0)
+			if flakes:gold_counts.erase(i)
 			remove(i)
 			if target.x>=0 and target.x<WIDTH and target.y>=0 and target.y<HEIGHT:
-				deposit(target.y*WIDTH+target.x,amount)
-			elif game.shavings.size()<32:
+				deposit(target.y*WIDTH+target.x,amount,flakes)
+				continue
+			collected+=flakes
+			if game.shavings.size()<32:
 				var pos=(Vector2(p)+Vector2(.5,.5)-OFFSET)*STEP
 				var v=Vector3(d.x,0,d.y).normalized()*1.28+Vector3.UP*.5
 				game.flying_crumb(Vector3(pos.x,.02,pos.y),.023,amount>>4,Vector3.ZERO,v,true)
+	return collected

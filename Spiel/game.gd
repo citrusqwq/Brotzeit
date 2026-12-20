@@ -6,11 +6,17 @@ const CUT_SECONDS=[0.,.42,.42,.23,.23]
 const LIFT_SECONDS=.18
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
 const TOOLS=["锯齿面包刀","木工手锯","钢架弓锯"]
-const GEAR_COST=[[],[0,150,550],[0,200,400,850,1200]]
+const GEAR_COST=[[],[0,150,550],[0,200,400,850,1200,800]]
 const CUT_POWER=[1.0,1.39,1.9]
 var owned_tools=[true,false,false]
-var owned_boards=[true,false,false,false,false]
+var owned_boards=initial_boards()
 var board_id=0
+
+static func initial_boards():
+	var owned=[true]
+	while owned.size()<BOARDS.size():owned.append(false)
+	return owned
+
 var reward_sound=true
 const Ticket=preload("res://ticket.gd")
 const NEED=Ticket.UNLOCK
@@ -82,6 +88,10 @@ var misdrop=0.0
 var state=ORDER
 var phase=0.0
 var money=0 # euro cents
+const FLAKES_PER_CENT=20
+var gold_remainder=0
+var gold_gain=0
+var gold_time=0.
 var orders=0
 var levels=[0,0,0,0,0]
 var motor=false
@@ -434,6 +444,8 @@ func save():
 	for i in cutn:cuts.append(pieces[i].b-pieces[i].a)
 	data.set_value("bakery","supply",supply.store())
 	data.set_value("bakery","crumbs",crumbs.mass)
+	data.set_value("bakery","gold_counts",crumbs.gold_counts)
+	data.set_value("bakery","gold_remainder",gold_remainder)
 	data.set_value("bakery","pub_best",pub_best)
 	data.set_value("bakery","pub_drinks",pub_drinks)
 	data.set_value("bakery","serving",pub.snapshot() if pub else pub_serving)
@@ -462,7 +474,8 @@ func restore():
 	pub_serving=data.get_value("bakery","serving",{})
 	if pub:pub.restore_serving(pub_serving)
 	supply.restore(data.get_value("bakery","supply",{}),orders)
-	clear_crumbs(data.get_value("bakery","crumbs",null))
+	clear_crumbs(data.get_value("bakery","crumbs",null),data.get_value("bakery","gold_counts",{}))
+	gold_remainder=data.get_value("bakery","gold_remainder",0)
 	var dispatch=data.get_value("bakery","dispatch",[])
 	var collection=data.get_value("bakery","collection",[])
 	if collection.size()==4:
@@ -473,7 +486,7 @@ func restore():
 		# Older saves purchased hand saws sequentially through upgrade slot zero.
 		owned_tools=[true,levels[0]>=1,levels[0]>=2]
 		levels[0]=0
-		owned_boards=[true,false,false,false,false]
+		owned_boards=initial_boards()
 		board_id=0
 	select_board(board_id)
 	ticket=Ticket.new()
@@ -501,7 +514,7 @@ func reset_game():
 	brush.reset()
 	supply=Supply.new();checkpoint=0.0;notice_age=0.0
 	supply.started=testmode
-	owned_tools=[true,false,false];owned_boards=[true,false,false,false,false]
+	owned_tools=[true,false,false];owned_boards=initial_boards()
 	board_id=0;select_board(0);ui.category=0
 	levels=[0,0,0,0,0]
 	tool=0;labeling=false;next_odd=Ticket.FIRST_ODD;found=Ticket.discoveries()
@@ -515,6 +528,7 @@ func reset_game():
 	if group:group.queue_free()
 	if shell_shadow:shell_shadow.queue_free()
 	clear_crumbs()
+	gold_remainder=0
 	notes.clear()
 	ticket=Ticket.new()
 	issue_ticket()
@@ -919,6 +933,9 @@ func spawn_crumbs(count,x,y):
 		if type_id==STOLLEN:
 			size*=.56
 			if i%4==0:tint=1
+		if board_id==GOLD_BOARD:
+			tint=GOLD_FLAKE
+			size=maxf(.022,size)
 		var spin=Vector3(rng.randf(),rng.randf(),rng.randf())*3
 		var v=Vector3(rng.randf_range(-1.6,0.6),rng.randf_range(0.22,1.8),side*rng.randf_range(0.45,2.28))
 		flying_crumb(pos,size,tint,spin,v)
@@ -929,10 +946,24 @@ func flying_crumb(pos,size,tint,spin,v,falling=false):
 	m.rotation=spin
 	shavings.append({"node":m,"v":v,"r":size,"tint":tint,"falling":falling})
 
-func clear_crumbs(saved=null):
+func collect_gold(flakes):
+	gold_remainder+=flakes
+	if gold_remainder<FLAKES_PER_CENT:return
+	var cents=floori(float(gold_remainder)/FLAKES_PER_CENT)
+	gold_remainder%=FLAKES_PER_CENT
+	money+=cents
+	if gold_time<=0:
+		gold_gain=0
+		sfx.play("ding",1.33,-12)
+	gold_gain+=cents
+	gold_time=1.5
+
+func clear_crumbs(saved=null,saved_gold={}):
+	gold_time=0.
+	gold_gain=0
 	for chip in shavings:chip.node.queue_free()
 	shavings.clear()
-	crumbs.restore(saved)
+	crumbs.restore(saved,saved_gold)
 
 func dust(dt):
 	for i in range(shavings.size()-1,-1,-1):
@@ -1092,6 +1123,7 @@ func advance(dt):
 	if menu==HOME:return
 	ui.queue_redraw()
 	misdrop=maxf(0,misdrop-dt)
+	gold_time=maxf(0.,gold_time-dt)
 	if not notes.is_empty():
 		notes[1]-=dt
 		if notes[1]<0:notes=[]

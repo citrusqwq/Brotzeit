@@ -66,7 +66,7 @@ func fall(item):
 func land(item,board):
 	var kind=item-3 if item in [4,5,6] else 0
 	var key=[1.0,0.94,1.03,0.89,1.0,1.0,1.0,1.09,.92][item]
-	play("land%d"%kind,key*[1.0,0.87,1.16,1.27,1.42][board],[-4,-5,-7,-9][kind])
+	play("land%d"%kind,key*[1.0,0.87,1.16,1.27,1.42,1.1][board],[-4,-5,-7,-9][kind])
 
 func stroke(tool,item,hard,forward,distance,where,depth):
 	var material=item-2 if item in [4,5,6] else (1 if hard else 0)
