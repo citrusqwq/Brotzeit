@@ -195,8 +195,9 @@ func daylight():
 	camera=Camera3D.new()
 	add_child(camera)
 	camera.position=Vector3(-8.27,8.86,12.39)
-	camera.look_at(Vector3(-0.14,0.57,0))
-	camera.fov=26.2
+	# Frame the board's projected outline, including the near corner and bevel.
+	camera.look_at(Vector3(-0.22,0.17,0))
+	camera.fov=28.2
 	camera.near=0.25
 	camera.far=60
 	camera.current=true

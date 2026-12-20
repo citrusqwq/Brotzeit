@@ -307,7 +307,8 @@ func sample_order(mistake=false):
 	assert(g.state==g.SEAL)
 
 func next_counter(extra=0.0):
-	if g.state==g.IDLE:run(g.inbox.counter_in+extra+.05)
+	if g.state==g.IDLE:run(g.inbox.counter_in+.05)
+	if g.state==g.ORDER and g.receipt_age<extra:run(extra-g.receipt_age)
 
 func taproom_test():
 	g.reset_game()
@@ -618,7 +619,22 @@ func supply_scene_test():
 	assert(g.supply.shipped==0 and g.supply.jobs.is_empty() and not g.supply.level)
 	print("SUPPLY PASS: side by side tickets, manual freight, mixed line, side sales, ending, reset")
 
+func framing_test():
+	for r in [.37,.19,.66,.29]:
+		var left=1440.0
+		var right=0.0
+		var bottom=0.0
+		for point in g.rectloop(5.43,2.92,r):
+			for y in [0,-.36]:
+				var at=g.camera.unproject_position(Vector3(point.x,y,point.y))
+				left=minf(left,at.x)
+				right=maxf(right,at.x)
+				bottom=maxf(bottom,at.y)
+		print("BOARD gutters ",roundi(left)," / ",roundi(1440-right)," px, bottom ",roundi(900-bottom))
+		assert(left>82 and right<1358 and absf(left-(1440-right))<12 and bottom<892)
+
 func unit_test():
+	framing_test()
 	economy_test()
 	triple_test()
 	production_test()
