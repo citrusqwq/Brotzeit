@@ -10,8 +10,13 @@ var status
 var stock=[]
 var reels=[]
 var feeds=[]
+var paper=[]
 var driven=false
 var feeding=-1
+var hovered=-1
+var hover_time=0.
+var pull_from=Vector2.ZERO
+var unrolled=0.
 
 func build(owner):
 	g=owner
@@ -64,10 +69,20 @@ func build(owner):
 				for u in 2:
 					g.put(strip,Vector3((u-.5)*.84,sin(a)*.477,cos(a)*.477),Vector2(u,v))
 				if j:g.join(strip,start+(j-1)*2,2)
-		g.geo(roll,g.solid(strip,g.label[id]),null)
+		var printed=g.label[id].duplicate()
+		printed.emission_enabled=true
+		printed.emission_texture=printed.albedo_texture
+		printed.emission=Color("ffd8a4")
+		printed.emission_energy_multiplier=0.
+		paper.append(printed)
+		g.geo(roll,g.solid(strip,printed),null)
 	sync()
 
 func sync():
+	if hovered>=0:
+		paper[hovered].emission_energy_multiplier=0.
+		hovered=-1
+		hover_time=0.
 	driven=g.levels[4]>0
 	stand.visible=not driven
 	machine.visible=driven
@@ -86,9 +101,20 @@ func sync():
 		reels[i].scale.x=pitch
 
 func advance(dt):
-	for id in reels.size():
+	var id_under_mouse=-1
+	if not g.menu and not g.peeling and not g.carrying and not g.brush.held:
+		id_under_mouse=roll_at(g.cursor)
+	if id_under_mouse<0:hover_time=0.
+	hovered=id_under_mouse
+	if hovered>=0:hover_time=minf(.12,hover_time+dt)
+	if g.peeling and not g.ticket.special():
+		unrolled=maxf(unrolled,smoothstep(0.,76.,g.cursor.distance_to(pull_from)))
+	for id in stock:
+		paper[id].emission_energy_multiplier=.43*smoothstep(0.,.1,hover_time) if id==hovered else 0.
 		if feeds[id]<=0.:continue
-		feeds[id]=maxf(0.,feeds[id]-dt)
+		# The roll only feeds a short tab until the player pulls away.
+		var stop=.22*(1.-unrolled) if g.peeling and id==g.picked_tag else 0.
+		feeds[id]=maxf(stop,feeds[id]-dt)
 		reels[id].rotation.x=-TURN*smoothstep(0.,.29,feeds[id])
 
 	if feeding>=0:
@@ -96,6 +122,10 @@ func advance(dt):
 		if feeds[feeding]<=0.:feeding=-1
 
 func take(id):
+	pull_from=g.cursor
+	unrolled=0.
+	hovered=-1
+	hover_time=0.
 	feeds[id]=.29
 	feeding=id
 
@@ -104,11 +134,18 @@ func source(id):
 
 func roll_at(point):
 	if g.ticket.special():return -1
-	var result=-1
-	var closest=1.
+	# Intersect the camera ray with the shared paper cylinder. Its axial
+	# coordinate picks the visible roll, including near the curved edges.
+	var origin=to_local(g.camera.project_ray_origin(point))-AXLE
+	var ray=global_basis.inverse()*g.camera.project_ray_normal(point)
+	var yz=Vector2(origin.y,origin.z)
+	var step=Vector2(ray.y,ray.z)
+	var a=step.length_squared()
+	if a<.00001:return -1
+	var b=yz.dot(step)
+	var discriminant=b*b-a*(yz.length_squared()-pow(RADIUS+.018,2))
+	if discriminant<0.:return -1
+	var x=origin.x-ray.x*(b+sqrt(discriminant))/a
 	for id in stock:
-		var dist=((point-source(id))/Vector2(27,36)).length_squared()
-		if dist<closest:
-			closest=dist
-			result=id
-	return result if result in g.ticket.labels else -1
+		if absf(x-reels[id].position.x)<=reels[id].scale.x*.5:return id
+	return -1

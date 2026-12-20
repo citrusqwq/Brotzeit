@@ -398,7 +398,7 @@ func restore():
 		ticket.restore(dispatch[1])
 		inbox.restore(dispatch[2])
 	else:
-		ticket.number=order[0];ticket.item=order[1];ticket.width=order[2];ticket.labels=[ticket.item] if ticket.special() else order[3]
+		ticket.number=order[0];ticket.item=order[1];ticket.width=order[2]
 		serial=ticket.number
 		inbox.defer_counter(rng)
 		inbox.defer_freight(rng)
@@ -662,18 +662,26 @@ func tag_center():
 func tag_delta(at):
 	return (at-tag_center())/Vector2(131*length_mm/DEFAULT_MM,83 if type_id<4 else 62)
 
+func tag_available(id):
+	return id==ticket.item if ticket.special() else id in dispenser.stock
+
 func pick_tag(id):
-	if state!=LABEL or not id in ticket.labels or phase<0.42:return
+	if state!=LABEL or peeling or not tag_available(id):return
+	if ticket.special() and phase<.42:return
 	picked_tag=id
-	if not ticket.special():dispenser.take(id)
 	peeling=true
+	if not ticket.special():dispenser.take(id)
 	misdrop=0
-	sfx.play("film",1.33,-7)
+	if ticket.special():sfx.play("film",1.33,-7)
+	else:sfx.play("tear",1.83,-11,true)
 	if labeling:drop_tag(tag_center(),true)
 
 func drop_tag(at,automatic=false):
-	if state!=LABEL or not peeling or not picked_tag in ticket.labels:return
+	if state!=LABEL or not peeling or not tag_available(picked_tag):return
 	peeling=false
+	if not ticket.special() and not automatic and dispenser.roll_at(at)>=0:
+		picked_tag=-1
+		return
 	var d=tag_delta(at)
 	if d.length()>1.0:
 		misdrop=1.1
@@ -1072,6 +1080,7 @@ func _input(e):
 		if e.pressed:
 			if ui.hit(cursor) or menu:return
 			if brush.press(cursor):return
+			if dispenser.roll_at(cursor)>=0:return
 			if (state==CUT and not motor) or state==BAG:
 				drawer_open=false
 				carrying=true

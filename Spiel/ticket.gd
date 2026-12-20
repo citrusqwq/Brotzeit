@@ -18,7 +18,9 @@ var rejected=false
 var letter=false
 var item=-1
 var width=12
-var labels=[]
+# Keep the old save fields readable, but never restore a random subset of rolls.
+var labels:
+	get:return [item] if special() else range(bread_count())
 var marks=[]
 var caption=""
 var payout=0
@@ -76,25 +78,12 @@ func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false):
 		if trio:
 			var third=choices[rng.randi_range(0,choices.size()-1)]
 			lines.append(entry(third,rng.randi_range(8,18),1))
-	shuffle_labels()
 
 func entry(id,mm,amount):
 	return {"item":id,"width":mm,"qty":amount,"done":0,"auto":false}
 
 func special():
 	return item>=UNLOCK.size()
-
-func shuffle_labels():
-	if special():
-		labels=[item]
-		return
-	var count=bread_count()
-	var others=range(count)
-	others.erase(item)
-	others.shuffle()
-	labels=[item]
-	labels.append_array(others.slice(0,2))
-	labels.shuffle()
 
 func packed():
 	var total=0
@@ -111,7 +100,6 @@ func prepare_next():
 	if lines[row].auto or lines[row].done==lines[row].qty:row+=1
 	item=lines[row].item
 	width=lines[row].width
-	shuffle_labels()
 
 # A started bag and any partially fulfilled receipt stay on the bench.
 func expired(dt):
@@ -134,7 +122,6 @@ func restore(data):
 	row=data.row
 	value=data.value
 	item=lines[row].item
-	labels=[item] if special() else data.labels
 	width=lines[row].width
 	rejected=data.rejected
 	letter=data.letter

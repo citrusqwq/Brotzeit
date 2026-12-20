@@ -121,16 +121,12 @@ func button(r,label,key,arg=0,style=0,sz=18):
 	pill(r,bg.lightened(0.13) if hot else bg,9)
 	middle(label,r.get_center().x,r.get_center().y+sz*0.35,sz,INK if style==1 else PAPER,head)
 
-func tag_rect(i):
-	var n=game.ticket.labels.size()
-	return Rect2(1192,359-(n-1)*16+i*154,200,140)
+const LOOSE_TAG=Rect2(1192,359,200,140)
 
 func tag_at(at):
-	var reel=game.dispenser.roll_at(at)
-	if reel>=0:return reel
-	for i in game.ticket.labels.size():
-		if tag_rect(i).has_point(at):return game.ticket.labels[i]
-	return -1
+	if game.ticket.special():
+		return game.ticket.item if LOOSE_TAG.has_point(at) else -1
+	return game.dispenser.roll_at(at)
 
 func tearing(g):
 	return g.state==g.MOVE and g.ticket.complete()
@@ -469,35 +465,90 @@ func peel(g):
 		draw_arc(center,36,i*TAU/12.0,(i+0.69)*TAU/12.0,6,color,3,true)
 	ring(center,10,color,2)
 	draw_circle(center,3.8,color)
-	var n=g.ticket.labels.size()
-	var slide=1.0-smoothstep(0.03,0.42,g.phase)
-	for i in n:
-		var kind=g.ticket.labels[i]
-		var r=tag_rect(i)
-		var origin=r.get_center()+Vector2(185,0) if g.ticket.special() else g.dispenser.source(kind)
-		var hot=not g.peeling and slide==0 and tag_at(g.cursor)==kind
-		if hot:r.position.x-=7
-		if slide>0.:
-			var delta=origin.lerp(r.get_center(),1.-slide)
-			draw_set_transform(delta,0,Vector2.ONE*(1.-slide*.8))
-			r.position=-r.size*.5
-		pill(r.grow(4),HONEY if hot else Color("101e2df5"),12,true)
-		if not g.peeling or g.picked_tag!=kind:
-			draw_texture_rect(g.label[kind].albedo_texture,Rect2(r.position+Vector2(22,4),Vector2(156,109)),false)
-		middle(g.CN[kind],r.get_center().x,r.end.y-8,16,INK if hot else PAPER,head)
-		if slide>0.:draw_set_transform(Vector2.ZERO,0)
-	if g.peeling:
-		var id=g.picked_tag
-		var feed=0.
-		var pos=g.cursor
-		if not g.ticket.special():
-			feed=smoothstep(.15,.29,g.dispenser.feeds[id])
-			pos=g.cursor.lerp(g.dispenser.source(id),feed)
-		var size=Vector2(144,100)*(1.-.7*feed)
-		var sr=Rect2(pos-size*.5,size)
-		draw_texture_rect(g.label[g.picked_tag].albedo_texture,sr,false,Color(1,1,1,0.73))
-		draw_circle(g.cursor,5,INK)
-		draw_circle(g.cursor,3,HONEY)
+	if g.ticket.special():loose_label(g)
+	if g.peeling:dragged_label(g)
+
+func loose_label(g):
+	var kind=g.ticket.item
+	var r=LOOSE_TAG
+	var slide=1.-smoothstep(.03,.42,g.phase)
+	var hot=not g.peeling and slide==0 and r.has_point(g.cursor)
+	if hot:r.position.x-=7
+	if slide>0.:
+		draw_set_transform(r.get_center()+Vector2(185*slide,0),0,Vector2.ONE*(1.-slide*.8))
+		r.position=-r.size*.5
+	pill(r.grow(4),HONEY if hot else Color("101e2df5"),12,true)
+	if not g.peeling:
+		draw_texture_rect(g.label[kind].albedo_texture,Rect2(r.position+Vector2(22,4),Vector2(156,109)),false)
+	middle(g.CN[kind],r.get_center().x,r.end.y-8,16,INK if hot else PAPER,head)
+	if slide>0.:draw_set_transform(Vector2.ZERO,0)
+
+func label_preview_center(origin):
+	return Vector2(clampf(origin.x,94,1346),origin.y+105)
+
+func preview_label(g):
+	var id=g.dispenser.hovered
+	if id<0 or g.ticket.special() or g.peeling:return
+	var amount=smoothstep(0.,.12,g.dispenser.hover_time)
+	var origin=g.dispenser.source(id)
+	var pos=origin.lerp(label_preview_center(origin),amount)
+	var size=Vector2(174,122)*lerpf(.28,1.,amount)
+	var tex=g.label[id].albedo_texture
+	var card=Rect2(pos-size*.5,size)
+	var tip=Vector2(origin.x,card.position.y)
+	# Keep the preview attached to the roll without covering its neighbours.
+	draw_colored_polygon(PackedVector2Array([tip+Vector2(-10,1),tip-Vector2(0,8),tip+Vector2(10,1)]),PAPER)
+	draw_texture_rect(tex,Rect2(card.position+Vector2(1,5),size),false,Color("10090599"))
+	draw_texture_rect(tex,card,false)
+	if amount>.85:
+		var name=g.CN[id]
+		var width=head.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+		pill(Rect2(pos.x-width*.5-10,card.end.y+5,width+20,28),Color("101b20dc"),12)
+		middle(name,pos.x,card.end.y+25,17,PAPER,head)
+
+func dragged_label(g):
+	var id=g.picked_tag
+	var pos=g.cursor
+	var size=Vector2(144,100)
+	var alpha=.73
+	if not g.ticket.special():
+		var roll=g.dispenser
+		var amount=roll.unrolled
+		var origin=roll.source(id)
+		var peek=label_preview_center(origin)
+		pos=g.cursor+(peek-roll.pull_from)*(1.-amount)
+		size=Vector2(174,122).lerp(size,amount)
+		alpha=lerpf(1.,.73,amount)
+		# The release paper follows the leading edge, then snaps back.
+		if amount<1.:
+			var start=origin+Vector2(0,14)
+			var end=pos-Vector2(0,size.y*.5)
+			if end.y>start.y+1:
+				var width=Vector2(16*(1.-amount),0)
+				draw_colored_polygon(PackedVector2Array([start-width,start+width,end+width,end-width]),Color("d4b481"))
+			curl_label(g.label[id].albedo_texture,pos,size,amount,alpha)
+			return
+	var sr=Rect2(pos-size*.5,size)
+	draw_texture_rect(g.label[id].albedo_texture,sr,false,Color(1,1,1,alpha))
+	draw_circle(g.cursor,5,INK)
+	draw_circle(g.cursor,3,HONEY)
+
+# Curve the label around the backing strip as the player pulls.
+func curl_label(texture,pos,size,amount,alpha):
+	var bend=sin(PI*amount)
+	var across=Vector2(size.x,0)
+	var prev=pos-size*.5+Vector2(11,-12)*bend
+	var top=Color(1.,1.,1.,alpha)
+	for i in 12:
+		var t=(i+1)/12.
+		var next=pos+size*Vector2(-.5,t-.5)+Vector2(11,-12)*bend*pow(1.-t,4)
+		var light=1.-.24*bend*exp(-absf(t-.25)*9.)
+		var bottom=Color(light,light,light,alpha)
+		var uv=PackedVector2Array([Vector2(0,i/12.),Vector2(1,i/12.),Vector2(1,t),Vector2(0,t)])
+		draw_polygon(PackedVector2Array([prev,prev+across,next+across,next]),
+			PackedColorArray([top,top,bottom,bottom]),uv,texture)
+		prev=next
+		top=bottom
 
 func _draw():
 	hitboxes.clear()
@@ -513,6 +564,7 @@ func _draw():
 		header(g)
 		footer(g)
 		if g.state==g.LABEL:peel(g)
+		if not g.menu:preview_label(g)
 		if g.menu:
 			hitboxes.clear()
 			draw_rect(Rect2(0,0,1440,900),Color("030c18bb"))

@@ -44,8 +44,14 @@ func click(p):
 	mouse(p,true)
 	mouse(p,false)
 
+func hover_at(at):
+	var e=InputEventMouseMotion.new()
+	e.position=at
+	g._input(e)
+	run(.16)
+
 func label_at(id):
-	return g.ui.tag_rect(g.ticket.labels.find(id)).get_center()
+	return g.ui.LOOSE_TAG.get_center() if g.ticket.special() else g.dispenser.source(id)
 
 func reload_progress():
 	if g.group:g.group.queue_free()
@@ -454,7 +460,6 @@ func arrivals_test():
 	g.ticket.lines=[g.ticket.entry(2,12,1),g.ticket.entry(1,11,1),g.ticket.entry(0,14,1)]
 	g.ticket.item=2
 	g.ticket.width=12
-	g.ticket.shuffle_labels()
 	g.wait_for_item()
 	g.inbox.counter_in=.8
 	run(1)
@@ -752,6 +757,52 @@ func brush_test():
 	assert(g.shavings.is_empty())
 	print("BRUSH PASS: crumbs survive handoff, fast sweeps, return, new order, pause and reset")
 
+func reel_test():
+	g.reset_game()
+	g.sfx.muted=true
+	g.supply.shipped=14
+	g.orders=14
+	g.next_odd=20
+	g.ticket=g.new_ticket(false,1)
+	g.wait_for_item()
+	g.begin(g.ticket.item,false)
+	while g.state==g.CUT:g.step_cut(true)
+	g.pull(500)
+	run(.75)
+	assert(g.state==g.LABEL and g.dispenser.stock==[0,1,2,3])
+	for y in [390,490,690]:
+		click(Vector2(1300,y))
+		assert(not g.peeling and g.state==g.LABEL and not g.misdrop)
+	await shot("rack-ready")
+	for id in g.dispenser.stock:
+		var p=label_at(id)
+		for edge in [Vector2(0,-20),Vector2(-13,10),Vector2(12,-5),Vector2(0,20)]:
+			assert(g.ui.tag_at(p+edge)==id)
+		hover_at(p)
+		assert(g.dispenser.hovered==id)
+		if id in [0,2,3]:await shot("rack-hover%d"%id)
+		click(p)
+		assert(not g.peeling and g.state==g.LABEL and not g.misdrop)
+	var reel=label_at(g.ticket.item)
+	hover_at(reel)
+	mouse(reel,true)
+	hover_at(reel+Vector2(-26,22))
+	assert(g.peeling and g.dispenser.unrolled>0. and g.dispenser.unrolled<1.)
+	await shot("rack-peel")
+	hover_at(reel.lerp(g.tag_center(),.62))
+	assert(g.dispenser.unrolled==1.)
+	await shot("rack-drag")
+	g.open_menu(1)
+	g.open_menu(0)
+	assert(not g.peeling and g.state==g.LABEL)
+	hover_at(Vector2(950,430))
+	assert(g.dispenser.hovered==-1)
+	mouse(reel,true)
+	mouse(g.tag_center(),false)
+	assert(g.state==g.SEAL and g.ticket.marks[2] and g.ticket.marks[3])
+	g.reset_game()
+	print("REELS PASS: four rolls, no old targets, hover, peel, cancel and retry")
+
 func framing_test():
 	for r in [.37,.19,.66,.29]:
 		var left=1440.0
@@ -778,7 +829,11 @@ func unit_test():
 		assert(order.item<4 and g.NEED[order.item]<=level)
 		assert(order.labels.count(order.item)==1 and order.width in range(8,19))
 		for id in order.labels:assert(g.NEED[id]<=level and order.labels.count(id)==1)
-		assert(order.labels.size()==mini(3,order.bread_count()))
+		assert(order.labels==range(order.bread_count()))
+	var old_order=order.store()
+	old_order.labels=[3,0,1]
+	order.restore(old_order)
+	assert(order.labels==[0,1,2,3])
 	for i in 3:
 		var found=[1,1,1]
 		found[i]=0
@@ -811,6 +866,10 @@ func start(scene):
 	full="--verify" in OS.get_cmdline_user_args()
 	await get_tree().process_frame
 	unit_test()
+	if "--reels" in OS.get_cmdline_user_args():
+		await reel_test()
+		get_tree().quit()
+		return
 	if "--brush" in OS.get_cmdline_user_args():
 		await brush_test()
 		get_tree().quit()
@@ -1087,7 +1146,10 @@ func start(scene):
 		assert(g.state==g.LABEL)
 		if g.ticket.special():
 			assert(g.ticket.labels==[g.ticket.item] and g.ticket.item not in g.dispenser.stock)
-			for id in g.dispenser.stock:assert(g.ui.tag_at(g.dispenser.source(id))==-1)
+			for id in g.dispenser.stock:
+				var p=g.dispenser.source(id)
+				hover_at(p)
+				assert(g.dispenser.hovered==-1 and g.ui.tag_at(p)==-1)
 		else:
 			for id in g.ticket.labels:assert(g.ui.tag_at(g.dispenser.source(id))==id)
 		if index==9:assert(g.dispenser.stock==[0,1,2])
@@ -1108,7 +1170,7 @@ func start(scene):
 			await shot("labeller")
 			run(2.25)
 			assert(g.state==g.LABEL)
-		mouse(g.dispenser.source(choice) if index==13 and not g.ticket.special() else label_at(choice),true)
+		mouse(label_at(choice),true)
 		mouse(g.tag_center()+Vector2(74 if index==8 else 0,0),false)
 		assert(g.state==g.SEAL and g.ticket.marks==[true,true,index!=9,index!=8])
 		run(1)
@@ -1203,6 +1265,7 @@ func start(scene):
 	assert(g.sfx.idx==before_print)
 	await check_seeds()
 	await arrivals_test()
+	await reel_test()
 	await brush_test()
 	await taproom_test()
 	await supply_scene_test()
