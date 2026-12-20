@@ -321,19 +321,6 @@ func dispatch(g):
 	if g.state==g.MOVE or g.receipt_age<.44:return
 	var y=363
 	var packing=g.state==g.BAG and g.inbox.pending.size()>=2
-	if t.qty>1:
-		var mode="前台取货"
-		if t.wholesale:
-			mode="总部专单" if t.qty==g.Supply.LARGE else "门店供货"
-		pill(Rect2(41,y,254,42 if packing else 72),INK,9,true)
-		text(mode,56,y+28,17,HONEY,head)
-		middle("%d / %d 袋"%[t.packed(),t.qty],222,y+28,16,PAPER,head)
-		if packing:y+=50
-		else:
-			var status="每款打样一袋" if s.use_line(t) else "交齐后结算"
-			text(status,56,y+55,15,MUTED)
-			middle(g.euros(t.value),235,y+55,16,PAPER,small)
-			y+=80
 	if t.wholesale and s.level>0:
 		button(Rect2(41,y,254,44),"生产线  ·  按样袋连做" if s.automatic else "工作台  ·  逐袋制作","mode",0,3 if s.automatic else 0,17)
 		y+=53
