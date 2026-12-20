@@ -226,7 +226,7 @@ func check_line():
 		mouse(g.tag_center(),false)
 		assert(g.state==g.SEAL and not g.ticket.rejected)
 		total=g.ticket.value
-		run(2.36 if i==0 else 3.46)
+		run(g.seal_time()+g.MOVE_TIME+.025)
 		await get_tree().process_frame
 		assert(g.state==g.ORDER and g.group==null and g.shell_shadow==null)
 		assert(g.money==balance and g.menu==0)
@@ -774,7 +774,7 @@ func supply_scene_test():
 	run(5)
 	assert(g.supply.active().done==2)
 	g.open_menu(0)
-	run(3.7)
+	run(g.seal_time()+g.MOVE_TIME+.08)
 	g.open_menu(g.WAREHOUSE)
 	assert(g.supply.active().done==2)
 	g.supply.batches=29
@@ -810,7 +810,7 @@ func supply_scene_test():
 	sample_order()
 	expected=g.ticket.value
 	balance=g.money
-	run(3.7)
+	run(g.seal_time()+g.MOVE_TIME+.08)
 	assert(g.supply.status==g.Supply.RUNNING and not g.menu)
 	g.open_menu(g.WAREHOUSE)
 	assert(g.supply.contract.done<8 and not g.ticket.wholesale)
@@ -1426,10 +1426,10 @@ func bag_test():
 	g.buy(3)
 	run(2.)
 	while g.state==g.CUT:g.step_cut(true)
-	run(.55)
-	assert(g.drawn>0. and g.drawn<.3 and g.bagmesh.visible)
+	run(.35)
+	assert(g.state==g.BAG and g.drawn>.3 and g.drawn<.7 and g.bagmesh.visible)
 	await shot("motor-pull")
-	run(1.6)
+	run(.16)
 	assert(g.state==g.LABEL and g.drawn==1.)
 	g.reset_game()
 	g.ticket.item=6
@@ -1625,7 +1625,7 @@ func start(scene):
 		next_counter()
 		assert(g.state==g.ORDER and g.orders==1 and g.money==balance)
 	else:
-		run(1.95)
+		run(.58)
 		assert(g.state==g.MOVE and g.ticket.number==1)
 		assert(g.sfx.voices[g.sfx.idx].stream==g.sfx.fx["tear"])
 		await shot("tear")

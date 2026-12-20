@@ -56,6 +56,9 @@ var picked_tag=-1
 # The ink and the corresponding sound share one timeline.
 const MARK_AT=[0.060,0.17,0.28,0.39]
 const STAMP_AT=0.56
+const AUTO_PREP=.08
+const AUTO_GATHER=.18
+const AUTO_WRAP=.22
 const TEAR_END=0.30
 const MOVE_TIME=0.78
 var stamped=0.0
@@ -697,6 +700,9 @@ func nudge(words):
 	notes=[words,1.9]
 
 
+func seal_time():
+	return STAMP_AT+(.72 if ticket.complete() else .52)
+
 func go_bag():
 	state=BAG;phase=0.0;drawn=0.0;carrying=false;playing=false;key_target=0.0
 	bagmesh.hide()
@@ -710,7 +716,7 @@ func prepare_bag():
 	if state!=BAG or bag_ready:return
 	bag_ready=true
 	if robot:sfx.play("motor",1.33,-16)
-	sfx.play("film",.91,-5)
+	sfx.play("film",1.33 if robot else .91,-5)
 	grain_clock=.12
 	save()
 
@@ -777,7 +783,7 @@ func saw(travel):
 func pull(distance):
 	if state!=BAG or not bag_ready or distance==0:return
 	drawn=clampf(drawn+distance/(480.0*length_mm/DEFAULT_MM),0,1)
-	if grain_clock<=0:
+	if not robot and grain_clock<=0:
 		sfx.play("film",1.0,-5)
 		grain_clock=0.082
 	if drawn>=0.997:
@@ -952,7 +958,7 @@ func dust(dt):
 		if abs(o.position.z)>2.7:o.position.z=sign(o.position.z)*2.7;a.v.z*=-0.42
 
 func gather():
-	if state==BAG:return smoothstep(0.,.27,maxf(bag_age,drawn))
+	if state==BAG:return smoothstep(0.,AUTO_GATHER if robot else .27,maxf(bag_age,drawn))
 	return 1.0 if state in [LABEL,SEAL,MOVE] else 0.0
 
 func set_pieces(dt,snap=false):
@@ -1137,10 +1143,11 @@ func advance(dt):
 			saw(clampf(dest-drag_z,-dt*6.4,dt*6.4)*112)
 			if abs(drag_z-dest)<0.0001:key_target=0
 	elif state==BAG:
-		if phase>.30 and robot:prepare_bag()
+		if robot and phase>=AUTO_PREP:prepare_bag()
 		if bag_ready:
 			bag_age+=dt
-			if bag_age>=.22 and (robot or playing):pull(510.*dt)
+			if robot and bag_age>=AUTO_GATHER:pull(480.*dt/AUTO_WRAP)
+			elif playing and not robot and bag_age>=.22:pull(510.*dt)
 	elif state==LABEL:
 		group.position.x=lerpf(start_x,start_x-0.64,smoothstep(0,0.48,phase))
 		group.rotation.y=0.23*smoothstep(0,0.50,phase)
@@ -1152,7 +1159,7 @@ func advance(dt):
 				sfx.tally(i,ticket.marks[i])
 		if previous<STAMP_AT and phase>=STAMP_AT:
 			sfx.play("perfect" if ticket.marks.count(true)==4 else "stamp",1.0,-5.5,true)
-		if phase>(2.65 if ticket.complete() else 1.55):
+		if phase>=seal_time():
 			state=MOVE
 			phase=0
 			if ticket.complete():sfx.play("tear",1.0,-6.0,true)

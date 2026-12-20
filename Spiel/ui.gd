@@ -416,7 +416,7 @@ func header(g):
 	middle(localize("设备金"),1210,44,15,MUTED,head)
 	middle(cash,1210,75,27 if cash.length()<9 else 23,HONEY,small)
 	if g.state==g.SEAL and g.stamped>=g.STAMP_AT:
-		var a=1.0-smoothstep(2.0,2.6,g.stamped)
+		var a=1.0-smoothstep(g.seal_time()-.15,g.seal_time(),g.stamped)
 		var label=localize("本单  ")+g.euros(g.ticket.payout)
 		if g.ticket.qty>1:
 			label=localize("本袋  ")+g.euros(g.ticket.payout)
