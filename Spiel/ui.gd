@@ -372,8 +372,9 @@ func header(g):
 		pill(Rect2(1072,46,26,27),Color("ffffff19"),5)
 		middle("W",1085,65,15,PAPER,small)
 	else:
-		text("前台已取",917,67,18,PAPER,head)
-		middle("%d 袋"%g.supply.shipped,1054,68,22,HONEY,head)
+		text("散客",906,54,18,PAPER,head)
+		text("%d / %d 单"%[g.supply.retail_orders,g.Supply.RETAIL_GOAL],974,54,19,HONEY,head)
+		text("前台已取 %d 袋"%g.supply.shipped,906,79,15,MUTED,head)
 	var job=g.supply.active()
 	if not job.is_empty():
 		pill(Rect2(873,93,237,36),INK,7)
@@ -815,7 +816,7 @@ func brief(g):
 	elif big:
 		lines=["“上次的面包很受欢迎，还是每家十袋。”","“对了，这次是全部一百家门店。”","总部附了一页收货地址。还有九页。"]
 	else:
-		lines=["街角的超市想试卖咱家的面包。","妈妈已经替你答应了。","后面的储藏室腾出来了，先给他们装五袋。"]
+		lines=["刚做完第 %d 单，街角超市就来电话了。"%g.Supply.RETAIL_GOAL,"妈妈已经替你答应了。","后面的储藏室腾出来了，先给他们装五袋。"]
 	for i in 3:
 		text(lines[i],438,y+231+i*53,23,red if i==1 else print_color,head if i==1 else g.font)
 	text("第一袋满分，存下 €0.50 设备金" if first else ("100 家门店   ×   10 袋   =   1,000 袋" if big else "Q 切换小票    ·    W 进仓库"),438,y+454,17,print_color,head)
@@ -836,6 +837,13 @@ func warehouse_panel(g):
 	line(Vector2(262,42),Vector2(262,76),Color("ffffff66"),1.5)
 	text("发货仓",289,71,27,PAPER,head)
 	text("V E R S A N D     /     A",54,111,15,HONEY,mono)
+	if s.status==s.NOT_STARTED and info.goal!=s.LARGE:
+		var enough=s.batches>=s.FREIGHT_GOAL
+		var maxed=s.level==s.COST.size()
+		pill(Rect2(421,34,205,83),Color("142635e8"),9)
+		text("总部专单条件",437,58,15,MUTED,head)
+		text("供货  %d / %d 单"%[s.batches,s.FREIGHT_GOAL],437,82,16,green if enough else PAPER,head)
+		text("产线  %d / %d 级"%[s.level,s.COST.size()],437,104,16,green if maxed else PAPER,head)
 	pill(Rect2(639,43,243,57),Color("142635e8"),9)
 	crate_icon(Vector2(673,72),HONEY)
 	text("累计交付",702,78,17,MUTED,head)
@@ -855,7 +863,8 @@ func warehouse_panel(g):
 	if tap(Rect2(1317,65,58,58),"menu",0):gold_color=ORANGE
 	else:gold_color=PAPER
 	cross(Vector2(1346,94),gold_color)
-	text("100 家门店   ·   每店 10 袋" if info.goal==1000 else "本架装箱记录   ·   前台取货另计",x,152,16,MUTED)
+	var lots=s.LOTS[s.level]
+	text("100 家门店   ·   每店 10 袋" if info.goal==s.LARGE else "本架装箱记录   ·   每单 %d–%d 袋"%[lots.front(),lots.back()],x,152,16,MUTED)
 	text("%d"%info.count,x,217,48,HONEY,small)
 	var offset=small.get_string_size(str(info.count),HORIZONTAL_ALIGNMENT_LEFT,-1,48).x
 	text("/  %d 袋"%info.goal,x+offset+15,215,22,PAPER,head)
@@ -863,7 +872,7 @@ func warehouse_panel(g):
 	if info.count>0:pill(Rect2(x,242,380*info.count/float(info.goal),10),HONEY,5)
 	line(Vector2(x,288),Vector2(x+380,288),LOW,1)
 	var active=not job.is_empty()
-	text("自动生产线" if s.level else "手工装箱",x,338,23,PAPER,head)
+	text("自动生产线  Lv.%d"%s.level if s.level else "手工装箱",x,338,23,PAPER,head)
 	middle("生产中" if active else ("待机" if s.level else "工作台"),1318,337,18,green if active else MUTED,head)
 	pill(Rect2(x,362,380,164),INK,11)
 	if active:
@@ -887,7 +896,9 @@ func warehouse_panel(g):
 		var action="产能翻倍" if s.level else "购置生产线"
 		text("%d 条并联   ·   每分钟 %d 袋"%[s.rate(),s.rate()*60] if s.level else "每款各做一袋，其余自动生产",x,576,18,PAPER,head)
 		if s.price()>0:
-			button(Rect2(x,600,380,55),action+"     "+g.euros(s.price()),"expand",0,1 if g.money>=s.price() else 0)
+			var next=s.LOTS[s.level+1]
+			var upgrade="%s  %s   ·   %d–%d 袋/单"%[action,g.euros(s.price()),next.front(),next.back()]
+			button(Rect2(x,600,380,55),upgrade,"expand",0,1 if g.money>=s.price() else 0,17)
 		else:middle("产线已满级",1169,634,18,green,head)
 	line(Vector2(x,685),Vector2(x+380,685),LOW,1)
 	text("可用设备金",x,730,18,MUTED)

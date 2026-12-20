@@ -164,10 +164,10 @@ func new_ticket(delivery,qty):
 	elif supply.shipped>=14:slip.patience=105.0
 	return slip
 
-func counter_ticket(max_qty=3):
+func counter_ticket():
 	var qty=supply.retail_size(orders,next_odd,rng)
 	inbox.defer_counter(rng)
-	return new_ticket(false,mini(max_qty,qty))
+	return new_ticket(false,qty)
 
 func pending_delivery():
 	if ticket.wholesale and not ticket.complete():return ticket
@@ -196,7 +196,7 @@ func swap_tickets(index=0):
 
 func story_due():
 	if pending_delivery():return false
-	return (supply.shipped>=Supply.BULK and not supply.bulk_intro) or supply.invitation_ready()
+	return supply.first_supply_due() or supply.invitation_ready()
 
 func next_ticket():
 	if story_due():
@@ -218,14 +218,6 @@ func issue_ticket():
 	if same_slip:receipt_age=1.0
 	show_pending()
 	save()
-
-func counter_space():
-	# Reserve the first hundred places so no three-bag ticket jumps the milestone.
-	if supply.shipped>=Supply.BULK:return 3
-	var left=Supply.BULK-supply.shipped
-	if not ticket.complete():left-=ticket.qty
-	for slip in inbox.pending:left-=slip.qty
-	return mini(3,left)
 
 func tick_orders(dt):
 	var gone=inbox.tick(dt)
@@ -249,11 +241,10 @@ func tick_orders(dt):
 			if qty>0:
 				incoming=new_ticket(true,qty)
 				inbox.defer_freight(rng)
-		var room=counter_space()
 		# Keep the introductory unlocks in order. New varieties print only once available.
 		var ready=supply.shipped>=14 or ticket.complete() or (not waiting and supply.shipped not in [4,7,9,11])
-		if not incoming and inbox.counter_in<=0 and room>0 and ready:
-			incoming=counter_ticket(room)
+		if not incoming and inbox.counter_in<=0 and ready:
+			incoming=counter_ticket()
 		if incoming:
 			changed=true
 			if state==IDLE:

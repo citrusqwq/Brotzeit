@@ -1,13 +1,16 @@
 extends RefCounted
 
 # A receipt can contain two different recipes. Retail never goes on the belt.
-const BULK=100
-const INVITATION=500
+const RETAIL_GOAL=50
+const FREIGHT_GOAL=30
+# One entry per installed line level, starting with manual packing.
+const LOTS=[[5,6,8,10],[12,15,18,20],[25,30,35],[40,50,60],[70,80,90,100]]
 const LARGE=1000
 const LANES=[0,1,2,4,8]
 const COST=[6500,4500,8000,13500]
 enum { NOT_STARTED, RUNNING, SIGNED, ARCHIVED }
 
+var retail_orders=0
 var shipped=0
 var freight=0
 var jobs=[]
@@ -30,32 +33,27 @@ func price():
 func active():
 	return jobs.front() if jobs.size() else {}
 
-func reserved():
-	var count=shipped
-	for job in jobs:count+=job.qty
-	return count
-
 func retail_size(orders,odd,rng):
-	if orders<14 or orders>=odd or shipped==BULK-1:return 1
+	if orders<14 or orders>=odd:return 1
 	var roll=rng.randf()
-	var qty=2 if orders==14 else (1 if roll<.60 else (2 if roll<.86 else 3))
-	return mini(qty,BULK-shipped) if shipped<BULK else qty
+	return 2 if orders==14 else (1 if roll<.60 else (2 if roll<.86 else 3))
+
+func first_supply_due():
+	return not bulk_intro and retail_orders>=RETAIL_GOAL
 
 func invitation_ready():
-	return status==NOT_STARTED and shipped>=INVITATION and batches>0 and jobs.is_empty()
+	return status==NOT_STARTED and bulk_intro and level==COST.size() and batches>=FREIGHT_GOAL and jobs.is_empty()
+
+func can_receive_freight():
+	if not bulk_intro or status in [RUNNING,SIGNED] or jobs.size()>=3:return false
+	# Stop filling the queue when its deliveries will complete the final goal.
+	return status==ARCHIVED or level<COST.size() or batches+jobs.size()<FREIGHT_GOAL
 
 func order_size(rng):
-	if shipped<BULK or status in [RUNNING,SIGNED]:return 0
-	if not bulk_intro:return 5
+	if first_supply_due():return 5
 	if invitation_ready():return LARGE
-	if jobs.size()>=3 or (status==NOT_STARTED and reserved()>=INVITATION and not jobs.is_empty()):return 0
-	if batches==1 and jobs.is_empty():return 10
-	var options=[5,10,10,15]
-	if shipped>=200:options=[10,15,20,20]
-	if shipped>=300:options=[10,20,30,50]
-	if shipped>=400:options=[10,20,50,100]
-	# A player who prefers to stay manual should still get manageable lots.
-	if level==0:options=[5,10,10]
+	if not can_receive_freight():return 0
+	var options=LOTS[level]
 	return options[rng.randi_range(0,options.size()-1)]
 
 func use_line(t):
@@ -69,6 +67,7 @@ func accept(t):
 	t.value+=t.payout*(1+part.qty-part.done if part.auto else 1)
 	if not t.complete():return 0
 	if not t.wholesale:
+		retail_orders+=1
 		shipped+=t.qty
 		return t.value
 	var job={"id":t.number,"qty":t.qty,"done":t.packed(),"value":t.value,
@@ -123,7 +122,7 @@ func advance(seconds,loading_id=-1):
 	return closed
 
 func store():
-	return {"shipped":shipped,"freight":freight,"jobs":jobs,"level":level,"automatic":automatic,
+	return {"retail_orders":retail_orders,"shipped":shipped,"freight":freight,"jobs":jobs,"level":level,"automatic":automatic,
 		"credit":credit,"batches":batches,"status":status,"last":last,"contract":contract,
 		"bulk_intro":bulk_intro,"started":started}
 
@@ -135,6 +134,8 @@ func restore(data,old_count):
 	automatic=data.get("automatic",level>0)
 	credit=data.get("credit",0.0)
 	batches=data.get("batches",0)
+	# Older saves count all finished tickets, including those handed to the belt.
+	retail_orders=data.get("retail_orders",maxi(0,old_count-batches-jobs.size()))
 	status=data.get("status",NOT_STARTED)
 	last=data.get("last",{})
 	contract=data.get("contract",{})

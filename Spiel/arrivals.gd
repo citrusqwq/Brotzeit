@@ -28,7 +28,7 @@ func defer_freight(rng):
 
 func next_in(supply):
 	var eta=counter_in
-	if supply.bulk_intro and supply.batches and supply.status in [supply.NOT_STARTED,supply.ARCHIVED] and supply.jobs.size()<3 and not (supply.status==supply.NOT_STARTED and supply.reserved()>=supply.INVITATION):
+	if supply.batches and supply.can_receive_freight():
 		eta=minf(eta,freight_in)
 	return ceili(eta)
 
