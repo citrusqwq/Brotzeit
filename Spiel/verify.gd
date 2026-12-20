@@ -100,11 +100,13 @@ func economy_test():
 	# Sample the actual bread mix, with no packaging bonus or equipment spending.
 	var source=RandomNumberGenerator.new()
 	var until_cutter=[]
+	var upgrade_wait=[[],[]]
 	var earnings=[]
 	for trial in 100:
 		source.seed=1000+trial
 		var flow=g.Supply.new()
 		var wallet=0
+		var bought_at=0
 		var issued=0
 		var special=10
 		var seen=g.Ticket.discoveries()
@@ -116,7 +118,14 @@ func economy_test():
 			for i in qty:
 				t.grade(t.item,[t.width],t.item,true,false,0)
 				var pay=flow.accept(t)
-				if wallet<g.PRICES[2][0] and wallet+pay>=g.PRICES[2][0]:until_cutter.append(flow.shipped)
+				var base=g.PRICES[2][0]
+				if wallet<base and wallet+pay>=base:
+					until_cutter.append(flow.shipped)
+					bought_at=flow.retail_orders
+				for variant in 2:
+					var price=base+[1600,g.PRICES[2][1]][variant]
+					if wallet<price and wallet+pay>=price:
+						upgrade_wait[variant].append(flow.retail_orders-bought_at)
 				wallet+=pay
 				if t.item>=4:
 					seen[t.item-4]+=1
@@ -124,6 +133,10 @@ func economy_test():
 				if not t.complete():t.prepare_next()
 		assert(flow.retail_orders==50 and flow.shipped>=50)
 		earnings.append(wallet)
+	for waits in upgrade_wait:
+		waits.sort()
+		assert(waits.size()==100)
+	print("CUTTER: median additional retail orders for level two ", (upgrade_wait[0][49]+upgrade_wait[0][50])*.5," -> ",(upgrade_wait[1][49]+upgrade_wait[1][50])*.5)
 	until_cutter.sort()
 	earnings.sort()
 	assert(until_cutter.size()==100 and until_cutter[-1]<=20)
@@ -1359,7 +1372,7 @@ func start(scene):
 	run(3.7)
 	g.money+=g.price(2) # Isolated fixture for automation checks.
 	g.buy(2)
-	assert(g.motor and not g.machine_running)
+	assert(g.motor and not g.machine_running and g.price(2)==800)
 	for index in range(7,15):
 		next_counter(.75)
 		assert(g.ticket.number==index)
@@ -1544,6 +1557,14 @@ func start(scene):
 	var before_print=g.sfx.idx
 	run(0.55)
 	assert(g.sfx.idx==before_print)
+	g.money=1749
+	g.buy(2)
+	g.buy(2)
+	assert(g.levels[2]==1 and g.money==799)
+	g.money+=1
+	g.buy(2)
+	assert(g.levels[2]==2 and g.money==0 and g.price(2)==2600)
+	g.reset_game()
 	await bag_test()
 	await check_seeds()
 	await arrivals_test()
