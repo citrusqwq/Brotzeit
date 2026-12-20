@@ -7,7 +7,7 @@ const FREIGHT_GOAL=30
 const LOTS=[[5,6,8,10],[12,15,18,20],[25,30,35],[40,50,60],[70,80,90,100]]
 const LARGE=1000
 const LANES=[0,1,2,4,8]
-const COST=[6500,4500,8000,13500]
+const COST=[3500,6500,12500,24000]
 enum { NOT_STARTED, RUNNING, SIGNED, ARCHIVED }
 
 var retail_orders=0

@@ -590,7 +590,7 @@ func supply_scene_test():
 	g.orders=49
 	g.supply.retail_orders=49
 	g.supply.shipped=66
-	g.money=6499
+	g.money=3499
 	g.inbox.pending.clear()
 	g.inbox.counter_in=100
 	g.ticket=g.new_ticket(false,2)
@@ -643,13 +643,13 @@ func supply_scene_test():
 	assert(g.money==balance+g.supply.last.value)
 	await shot("warehouse")
 	var saved=g.money
-	g.money=6499
+	g.money=3499
 	g.expand_line()
-	assert(g.money==6499 and g.supply.level==0)
+	assert(g.money==3499 and g.supply.level==0)
 	g.money=saved
 	if full:g.expand_line()
 	else:click(Vector2(1148,623))
-	assert(g.money==saved-6500 and g.supply.level==1)
+	assert(g.money==saved-3500 and g.supply.level==1)
 	g.open_menu(0)
 	assert(not g.ticket.wholesale and not g.pending_delivery())
 	g.inbox.pending.clear()
@@ -693,9 +693,11 @@ func supply_scene_test():
 	run(lot)
 	assert(g.supply.shipped==345+lot and g.money==balance+expected)
 	assert(g.supply.batches==30 and not g.story_due())
-	g.money+=30000
+	g.money=43000
 	for i in [2,3,4]:
+		var before=g.money
 		g.expand_line()
+		assert(g.money==before-[6500,12500,24000][i-2])
 		assert(g.supply.level==i and g.story_due()==(i==4))
 	await shot("line-max")
 	g.open_menu(0)
@@ -985,7 +987,9 @@ func unit_test():
 	order.width=12
 	var full_pay=order.grade(0,[12,12,12],0,true,false,0)
 	assert(full_pay==50 and g.euros(full_pay)=="€0.50")
-	assert(order.grade(0,[12],0,true,false,1)==65 and order.grade(0,[12],0,true,true,0)<50)
+	for tier in 4:
+		assert(order.grade(0,[12],0,true,false,tier)==[50,58,65,73][tier])
+		assert(order.grade(0,[12],0,true,true,tier)==[48,55,62,69][tier])
 	assert(g.euros(0)=="€0.00" and g.euros(1001)=="€10.01")
 	for n in 16:
 		var a=n&1!=0
