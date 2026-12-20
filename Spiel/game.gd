@@ -28,6 +28,7 @@ var pub_drinks=0
 var pub_serving={}
 var depot
 var dispenser
+var brush
 var intro_time=0.0
 const Supply=preload("res://supply.gd")
 var supply=Supply.new()
@@ -115,6 +116,9 @@ func _ready():
 	dispenser=preload("res://dispenser.gd").new()
 	add_child(dispenser)
 	dispenser.build(self)
+	brush=preload("res://brush.gd").new()
+	add_child(brush)
+	brush.build(self)
 	sfx=preload("res://sound.gd").new()
 	add_child(sfx)
 	var stage=CanvasLayer.new()
@@ -408,6 +412,7 @@ func restore():
 		money=floori(maxi(0,money-pending)/2.0)
 
 func reset_game():
+	brush.reset()
 	supply=Supply.new();checkpoint=0.0;notice_age=0.0
 	supply.started=testmode
 	owned_tools=[true,false,false];owned_boards=[true,false,false,false]
@@ -741,11 +746,12 @@ func spawn_crumbs(count,x,y):
 		m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.rotation=Vector3(rng.randf(),rng.randf(),rng.randf())*3
 		var v=Vector3(rng.randf_range(-1.6,0.6),rng.randf_range(0.22,1.8),side*rng.randf_range(0.45,2.28))
-		shavings.append({"node":m,"v":v,"t":0.0,"r":size,"sleep":false})
-	while shavings.size()>170:shavings.pop_front().node.queue_free()
+		shavings.append({"node":m,"v":v,"t":0.0,"r":size,"sleep":false,"falling":false})
+	while shavings.size()>260:shavings.pop_front().node.queue_free()
 
 func dust(dt):
-	for a in shavings:
+	for i in range(shavings.size()-1,-1,-1):
+		var a=shavings[i]
 		if a.sleep:continue
 		a.t+=dt
 		a.v.y-=12.5*dt
@@ -753,6 +759,11 @@ func dust(dt):
 		o.position+=a.v*dt
 		o.rotation.x+=dt*8
 		o.rotation.z+=dt*6
+		if a.falling:
+			if o.position.y<-.32:
+				o.queue_free()
+				shavings.remove_at(i)
+			continue
 		if o.position.y<a.r:
 			o.position.y=a.r
 			a.v*=Vector3(0.58,-0.31,0.58)
@@ -862,6 +873,8 @@ func advance(dt):
 			if not auto_cut() and state not in [ORDER,BAG,LABEL]:return
 		elif menu!=WAREHOUSE or state not in [SEAL,MOVE]:return
 	dispenser.advance(dt)
+	brush.advance(dt)
+	dust(dt)
 	if state==IDLE:return
 	# Start the printer on the first frame of the receipt slide.
 	if receipt_age==0.0 and dt>0.0:sfx.play("receipt",1.0,-7.0,true)
@@ -869,14 +882,13 @@ func advance(dt):
 	var previous=phase
 	phase+=dt
 	if state in [SEAL,MOVE]:stamped+=dt
-	var opening=drawer_open and can_choose() and receipt_age>0.44
+	var opening=drawer_open and not brush.held and can_choose() and receipt_age>0.44
 	drawer_amount=move_toward(drawer_amount,1.0 if opening else 0.0,dt*5.4)
 	grain_clock-=dt
 	motortime-=dt
 
-	dust(dt)
 	if state==ORDER:
-		if menu!=PUB and not ticket.needs_choice() and phase>=1.0:
+		if not brush.held and menu!=PUB and not ticket.needs_choice() and phase>=1.0:
 			begin(ticket.item,true)
 			save()
 		return
@@ -924,8 +936,6 @@ func advance(dt):
 			# Leave MOVE before releasing the animation's two nodes.
 			state=ORDER
 			clear_loaf()
-			for c in shavings:c.node.queue_free()
-			shavings.clear()
 			issue_ticket()
 			if to_depot and menu==0:open_menu(WAREHOUSE)
 			return
@@ -959,6 +969,7 @@ func can_rest():
 
 func open_menu(id):
 	if id==PUB and not can_rest():return
+	brush.reset()
 	if pub:
 		pub.release()
 		pub.hide()
@@ -993,6 +1004,7 @@ func open_menu(id):
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if brush:brush.reset()
 		if pub:pub.release()
 		carrying=false
 		playing=false
@@ -1047,6 +1059,11 @@ func _input(e):
 				KEY_M:sfx.muted=not sfx.muted;save()
 			return
 	if e is InputEventMouse:cursor=e.position
+	if brush.held and e is InputEventMouse:
+		if e is InputEventMouseMotion:brush.drag(cursor)
+		elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
+			brush.release()
+		return
 	if e is InputEventMouseButton:
 		if not menu and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
 			if state in [CUT,ENTER,ORDER]:change_width(1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
@@ -1054,6 +1071,7 @@ func _input(e):
 		if e.button_index!=MOUSE_BUTTON_LEFT:return
 		if e.pressed:
 			if ui.hit(cursor) or menu:return
+			if brush.press(cursor):return
 			if (state==CUT and not motor) or state==BAG:
 				drawer_open=false
 				carrying=true

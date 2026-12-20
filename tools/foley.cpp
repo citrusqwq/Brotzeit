@@ -269,7 +269,23 @@ void drink(){
  write("coaster",rest,.51);
 }
 
+// A soft sweep of fibre across the cutting board.
+void sweep(){
+ gen.seed(671);
+ Wave a(sr*.215);
+ Band bristle,wood;
+ LP flutter;
+ for(int i=0;i<a.size();i++){
+  double t=i/sr,u=double(i)/a.size();
+  double grit=bristle.go(white(),1220,4700);
+  double rasp=wood.go(white(),330,1560);
+  double env=smooth(u/.22)*smooth((1.-u)/.69);
+  a[i]=env*(.73+.19*sin(98*t)+.85*flutter.go(white(),129))*(grit*.43+rasp*.58);
+ }
+ write("sweep",a,.43);
+}
 int main(int argc, char **argv){
+ if(argc>1 && string(argv[1])=="sweep"){sweep();return 0;}
  if(argc>1 && string(argv[1])=="drink"){drink();return 0;}
  if(argc>1 && string(argv[1])=="checkout"){checkout();return 0;}
  if(argc>1 && string(argv[1])=="receipt"){receipt();return 0;}
@@ -279,4 +295,5 @@ int main(int argc, char **argv){
  receipt();
  checkout();
  drink();
+ sweep();
 }

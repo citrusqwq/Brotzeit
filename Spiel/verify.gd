@@ -702,6 +702,56 @@ func supply_scene_test():
 	assert(g.supply.shipped==0 and g.supply.jobs.is_empty() and not g.supply.level)
 	print("SUPPLY PASS: side by side tickets, manual freight, mixed line, side sales, ending, reset")
 
+func drag_brush(x,z):
+	var move=InputEventMouseMotion.new()
+	move.position=g.camera.unproject_position(Vector3(x,0,z))
+	g._input(move)
+
+func brush_test():
+	g.reset_game()
+	g.sfx.muted=true
+	g.inbox.counter_in=100.
+	sample_order()
+	var handle=g.camera.unproject_position(g.brush.to_global(Vector3(1.42,.58,0)))
+	click(handle)
+	assert(not g.brush.held and not g.carrying)
+	run(4.)
+	assert(g.state==g.IDLE and g.shavings.size()>45)
+	var count=g.shavings.size()
+	var balance=g.money
+	await shot("crumbs")
+	mouse(handle,true)
+	assert(g.brush.held)
+	drag_brush(2.4,-2.55)
+	drag_brush(.2,-2.55)
+	run(.1)
+	await shot("sweeping")
+	drag_brush(-5.95,-2.55)
+	run(.5)
+	assert(g.shavings.size()<count)
+	for z in [-2.4,-1.85,-1.3,-.75,-.2,.35,.9,1.45,2.,2.55,2.78]:
+		drag_brush(5.96,z)
+		drag_brush(-5.96,z)
+		run(.03)
+	mouse(Vector2(293,510),false)
+	run(.6)
+	assert(g.money==balance and g.orders==1)
+	assert(not g.brush.held and g.brush.position.is_equal_approx(g.brush.HOME))
+	assert(g.shavings.size()<count*.05)
+	await shot("brushed")
+	mouse(handle,true)
+	g.inbox.counter_in=.04
+	run(1.3)
+	assert(g.state==g.ORDER and g.brush.held)
+	g.open_menu(1)
+	assert(not g.brush.held and not g.brush.contact.visible)
+	g.open_menu(0)
+	run(1.)
+	assert(g.state==g.CUT)
+	g.reset_game()
+	assert(g.shavings.is_empty())
+	print("BRUSH PASS: crumbs survive handoff, fast sweeps, return, new order, pause and reset")
+
 func framing_test():
 	for r in [.37,.19,.66,.29]:
 		var left=1440.0
@@ -761,6 +811,10 @@ func start(scene):
 	full="--verify" in OS.get_cmdline_user_args()
 	await get_tree().process_frame
 	unit_test()
+	if "--brush" in OS.get_cmdline_user_args():
+		await brush_test()
+		get_tree().quit()
+		return
 	if "--tap" in OS.get_cmdline_user_args():
 		await taproom_test()
 		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
@@ -770,7 +824,7 @@ func start(scene):
 		await supply_scene_test()
 		get_tree().quit()
 		return
-	assert(g.sfx.fx.size()==45)
+	assert(g.sfx.fx.size()==46)
 	for sound in g.sfx.fx.values():assert(sound.get_length()>0.09)
 	# Exercise the real players through this test instance's silent mixer.
 	AudioServer.set_bus_mute(0,true)
@@ -1149,12 +1203,13 @@ func start(scene):
 	assert(g.sfx.idx==before_print)
 	await check_seeds()
 	await arrivals_test()
+	await brush_test()
 	await taproom_test()
 	await supply_scene_test()
 	print("RECEIPT PASS: marks on beat, pause, perfect and partial stamps, next slip")
 	print("AUDIO PASS: new tickets, mute, 12 manual and 8 motor pitches, gap, reload, next order")
 	print("EURO PASS: first perfect 50 cents, no slice money, retries, one payout, balance, upgrades")
-	print("WORKSHOP PASS: 45 sounds, drop timing, rewards, gear, upgrades, ownership, reset")
+	print("WORKSHOP PASS: 46 sounds, drop timing, rewards, gear, upgrades, ownership, reset")
 	assert(g.state==g.ORDER and g.ticket.number==1 and g.money==0 and not g.motor)
 	if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 	print("ORDER PASS: 14 packs, drops, receipts, save, automation, reset")

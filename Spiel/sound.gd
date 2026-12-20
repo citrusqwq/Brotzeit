@@ -15,7 +15,7 @@ func _ready():
 		var s=AudioStreamPlayer.new()
 		add_child(s)
 		voices.append(s)
-	for key in ["fall","land0","land1","land2","land3","reward","receipt","check","miss","stamp","perfect","tear","gulp0","gulp1","gulp2","coaster"]:load_sample(key)
+	for key in ["fall","land0","land1","land2","land3","reward","receipt","check","miss","stamp","perfect","tear","gulp0","gulp1","gulp2","coaster","sweep"]:load_sample(key)
 	for material in 5:
 		for variant in 5:load_sample("grain%d_%d"%[material,variant])
 	for entry in [["film",0.15],["clip",0.16],["ding",0.52],["motor",0.36]]:
