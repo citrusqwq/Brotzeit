@@ -123,9 +123,11 @@ func button(r,label,key,arg=0,style=0,sz=18):
 
 func tag_rect(i):
 	var n=game.ticket.labels.size()
-	return Rect2(1192,438-(n-1)*85-72+i*170,200,144)
+	return Rect2(1192,359-(n-1)*16+i*154,200,140)
 
 func tag_at(at):
+	var reel=game.dispenser.roll_at(at)
+	if reel>=0:return reel
 	for i in game.ticket.labels.size():
 		if tag_rect(i).has_point(at):return game.ticket.labels[i]
 	return -1
@@ -472,15 +474,24 @@ func peel(g):
 	for i in n:
 		var kind=g.ticket.labels[i]
 		var r=tag_rect(i)
-		r.position.x+=slide*300
-		var hot=not g.peeling and r.has_point(g.cursor)
+		var origin=g.dispenser.source(kind)
+		var hot=not g.peeling and slide==0 and tag_at(g.cursor)==kind
 		if hot:r.position.x-=7
-		pill(r.grow(5),HONEY if hot else Color("101e2df5"),12,true)
+		if slide>0.:
+			var delta=origin.lerp(r.get_center(),1.-slide)
+			draw_set_transform(delta,0,Vector2.ONE*(1.-slide*.8))
+			r.position=-r.size*.5
+		pill(r.grow(4),HONEY if hot else Color("101e2df5"),12,true)
 		if not g.peeling or g.picked_tag!=kind:
 			draw_texture_rect(g.label[kind].albedo_texture,Rect2(r.position+Vector2(22,4),Vector2(156,109)),false)
 		middle(g.CN[kind],r.get_center().x,r.end.y-8,16,INK if hot else PAPER,head)
+		if slide>0.:draw_set_transform(Vector2.ZERO,0)
 	if g.peeling:
-		var sr=Rect2(g.cursor-Vector2(72,50),Vector2(144,100))
+		var id=g.picked_tag
+		var feed=smoothstep(.15,.29,g.dispenser.feeds[id])
+		var pos=g.cursor.lerp(g.dispenser.source(id),feed)
+		var size=Vector2(144,100)*(1.-.7*feed)
+		var sr=Rect2(pos-size*.5,size)
 		draw_texture_rect(g.label[g.picked_tag].albedo_texture,sr,false,Color(1,1,1,0.73))
 		draw_circle(g.cursor,5,INK)
 		draw_circle(g.cursor,3,HONEY)

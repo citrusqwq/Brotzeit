@@ -27,6 +27,7 @@ var pub_best=0
 var pub_drinks=0
 var pub_serving={}
 var depot
+var dispenser
 var intro_time=0.0
 const Supply=preload("res://supply.gd")
 var supply=Supply.new()
@@ -111,6 +112,9 @@ func _ready():
 	hatch=preload("res://hatch.gd").new()
 	add_child(hatch)
 	hatch.build(self)
+	dispenser=preload("res://dispenser.gd").new()
+	add_child(dispenser)
+	dispenser.build(self)
 	sfx=preload("res://sound.gd").new()
 	add_child(sfx)
 	var stage=CanvasLayer.new()
@@ -285,6 +289,7 @@ func accept_letter():
 	save()
 
 func wait_for_item():
+	dispenser.sync()
 	state=ORDER if ticket.number else IDLE
 	ui.hitboxes.clear()
 	group=null
@@ -301,6 +306,7 @@ func wait_for_item():
 	sync_tool(0)
 
 func load_loaf():
+	dispenser.sync()
 	if saved_state==IDLE and not ticket.number:
 		wait_for_item()
 		return
@@ -547,7 +553,9 @@ func buy(i):
 	money-=cost;levels[i]+=1
 	if i==2:motor=true;machine_running=false
 	if i==3:robot=true
-	if i==4:labeling=true
+	if i==4:
+		labeling=true
+		dispenser.sync()
 	nudge(["手动切深提高至 +%d%%"%(levels[0]*8),"包装加成提高至 +%d%%"%(Ticket.PACK_PERCENT*levels[1]),"切片机已就位","自动套袋已开启","自动贴标已开启"][i])
 	sfx.play("ding",1.15)
 	sync_tool(0)
@@ -558,7 +566,9 @@ func toggle(i):
 	if i==2:carrying=false;key_target=0;playing=false
 	if i==2:motor=not motor;machine_running=false
 	if i==3:robot=not robot
-	if i==4:labeling=not labeling
+	if i==4:
+		labeling=not labeling
+		dispenser.sync()
 	sync_tool(0)
 	save()
 
@@ -650,6 +660,7 @@ func tag_delta(at):
 func pick_tag(id):
 	if state!=LABEL or not id in ticket.labels or phase<0.42:return
 	picked_tag=id
+	dispenser.take(id)
 	peeling=true
 	misdrop=0
 	sfx.play("film",1.33,-7)
@@ -850,6 +861,7 @@ func advance(dt):
 			pub.update(dt)
 			if not auto_cut() and state not in [ORDER,BAG,LABEL]:return
 		elif menu!=WAREHOUSE or state not in [SEAL,MOVE]:return
+	dispenser.advance(dt)
 	if state==IDLE:return
 	# Start the printer on the first frame of the receipt slide.
 	if receipt_age==0.0 and dt>0.0:sfx.play("receipt",1.0,-7.0,true)

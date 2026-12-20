@@ -61,5 +61,5 @@ func pass_bag(scene,t):
 	elif scene.ticket.wholesale:end=Vector3(17,.28,-1.2)
 	var across=smoothstep(.04,1.0,t)
 	scene.group.position=start.lerp(end,across)
-	scene.group.position.y+=.64*sin(PI*t)
+	scene.group.position.y+=(1.68 if scene.ticket.wholesale and not scene.ticket.rejected else .64)*sin(PI*t)
 	scene.group.rotation.y=.23*(1-t)

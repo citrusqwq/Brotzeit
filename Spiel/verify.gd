@@ -818,7 +818,11 @@ func start(scene):
 	run(0.75)
 	assert(g.state==g.LABEL and g.money==0)
 	await shot("first-tag")
-	mouse(label_at(0),true)
+	assert(g.dispenser.stock==[0] and not g.dispenser.driven)
+	mouse(g.dispenser.source(0),true)
+	run(.1)
+	assert(g.peeling and g.picked_tag==0 and g.dispenser.feeds[0]>0)
+	assert(absf(g.dispenser.reels[0].rotation.x)>.1)
 	mouse(Vector2(4,4),false)
 	assert(g.orders==0 and g.state==g.LABEL and g.money==0)
 	g.sfx.muted=false
@@ -920,6 +924,7 @@ func start(scene):
 	if full:reload_progress()
 	run(1.2)
 	assert(not g.group and g.ticket.labels.size()==2 and g.drawer_amount==1)
+	assert(g.dispenser.stock==[0,1])
 	await shot("two")
 	if not full:
 		click(Vector2(720,707))
@@ -1017,6 +1022,9 @@ func start(scene):
 		g.pull(500)
 		run(1)
 		assert(g.state==g.LABEL)
+		for id in g.ticket.labels:assert(g.ui.tag_at(g.dispenser.source(id))==id)
+		if index==9:assert(g.dispenser.stock==[0,1,2])
+		if index==11:assert(g.ticket.item in g.dispenser.stock and g.ticket.item>=4)
 		if index==9 or index==11:await shot("labels%d"%index)
 		var choice=g.ticket.item
 		if index==9:
@@ -1025,9 +1033,15 @@ func start(scene):
 		if index==13:
 			g.money=maxi(g.money,g.price(4))
 			g.buy(4)
+			assert(g.dispenser.machine.visible and not g.dispenser.stand.visible and g.dispenser.stock==[0,1,2,3])
+			g.toggle(4)
+			assert(not g.dispenser.status.emission_enabled)
+			g.toggle(4)
+			assert(g.dispenser.status.emission_enabled)
+			await shot("labeller")
 			run(2.25)
 			assert(g.state==g.LABEL)
-		mouse(label_at(choice),true)
+		mouse(g.dispenser.source(choice) if index in [11,13] else label_at(choice),true)
 		mouse(g.tag_center()+Vector2(74 if index==8 else 0,0),false)
 		assert(g.state==g.SEAL and g.ticket.marks==[true,true,index!=9,index!=8])
 		run(1)
