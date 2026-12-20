@@ -100,7 +100,7 @@ func economy_test():
 		var wallet=0
 		var issued=0
 		var special=10
-		var seen=[0,0,0]
+		var seen=g.Ticket.discoveries()
 		while flow.shipped<100:
 			var t=g.Ticket.new()
 			var qty=flow.retail_size(issued,special,source)
@@ -217,7 +217,7 @@ func triple_test():
 	var variants={}
 	for i in 200:
 		var slip=g.Ticket.new()
-		slip.issue(50,90,[0,0,0],rng,3,false,i%4!=0)
+		slip.issue(50,90,g.Ticket.discoveries(),rng,3,false,i%4!=0)
 		var seen=[]
 		for part in slip.lines:
 			assert(part.qty>=1 and part.item not in seen)
@@ -242,7 +242,7 @@ func production_test():
 	while flow.shipped<100:
 		assert(flow.order_size(g.rng)==0)
 		var size=flow.retail_size(count,10000,g.rng)
-		t.issue(count,10000,[0,0,0],g.rng,size,false,count%2==0)
+		t.issue(count,10000,g.Ticket.discoveries(),g.rng,size,false,count%2==0)
 		if size==2:doubles+=1
 		var amount=0
 		for i in size:
@@ -255,7 +255,7 @@ func production_test():
 		count+=1
 	assert(doubles>0 and flow.shipped==100 and flow.order_size(g.rng)==5)
 	assert(flow.freight==0 and flow.rate()==0)
-	t.issue(count,900,[0,0,0],g.rng,5,true)
+	t.issue(count,900,g.Ticket.discoveries(),g.rng,5,true)
 	t.grade(t.item,[t.width+1],t.item,true,false,0)
 	assert(t.rejected and not t.payout and not flow.accept(t))
 	t.retry()
@@ -271,7 +271,7 @@ func production_test():
 	flow.level=1
 	flow.automatic=true
 	for i in 2:
-		t.issue(count+1+i,999,[0,0,0],g.rng,10,true,true)
+		t.issue(count+1+i,999,g.Ticket.discoveries(),g.rng,10,true,true)
 		var a=t.item
 		t.grade(a,[t.width],a,true,false,0)
 		assert(not flow.accept(t) and t.packed()==1)
@@ -286,7 +286,7 @@ func production_test():
 	assert(flow.advance(50).is_empty() and flow.credit==0)
 	flow.shipped=500
 	assert(flow.order_size(g.rng)==1000)
-	t.issue(155,30,[0,0,0],g.rng,1000,true)
+	t.issue(155,30,g.Ticket.discoveries(),g.rng,1000,true)
 	t.grade(t.item,[t.width],t.item,true,false,0)
 	assert(flow.accept(t)==0 and flow.contract.done==1)
 	assert(flow.order_size(g.rng)==0)
@@ -838,6 +838,53 @@ func label_machine_test():
 	assert(not g.auto_label() and g.levels[4]==0)
 	print("LABEL MACHINE PASS: manual choice, purchase, pause, auto select, one payout, reset")
 
+func pastry_test():
+	assert(g.Ticket.discoveries([2,4,1])==[2,4,1,0,0])
+	for id in [g.BAUM,g.STOLLEN]:
+		g.reset_game()
+		g.sfx.muted=true
+		g.supply.shipped=16
+		g.orders=16
+		g.next_odd=16
+		g.found.fill(1)
+		g.found[id-4]=0
+		g.ticket=g.new_ticket(false,1)
+		assert(g.ticket.item==id and g.ticket.labels==[id])
+		g.ticket.width=14
+		g.ticket.lines[0].width=14
+		g.wait_for_item()
+		g.thickness=g.ticket.width
+		run(2.)
+		assert(g.state==g.CUT and g.type_id==id)
+		await shot("cake%d"%id)
+		for j in 3:cut()
+		await shot("cake%d-cut"%id)
+		if full:
+			reload_progress()
+			assert(g.type_id==id and g.cutn==3)
+		cut_all()
+		g.pull(500)
+		run(.75)
+		assert(g.state==g.LABEL and g.ui.tag_at(label_at(id))==id)
+		await shot("cake%d-label"%id)
+		if id==g.STOLLEN:
+			g.money=3600
+			g.buy(4)
+			g.buy(4)
+			run(.54)
+		else:
+			mouse(label_at(id),true)
+			mouse(g.tag_center(),false)
+		assert(g.state==g.SEAL and g.ticket.marks.count(true)==4 and g.found[id-4]==1)
+		assert(g.picked_tag==id and g.orders==17)
+		run(.82)
+		await shot("cake%d-pack"%id)
+		g.open_menu(3)
+		if id==g.STOLLEN:await shot("cake-catalog")
+		g.open_menu(0)
+	g.reset_game()
+	print("PASTRY PASS: ticket, manual cuts, loose label, auto labeller, payout, collection")
+
 func framing_test():
 	for r in [.37,.19,.66,.29]:
 		var left=1440.0
@@ -858,7 +905,7 @@ func unit_test():
 	triple_test()
 	production_test()
 	var order=g.Ticket.new()
-	var counts=[0,0,0]
+	var counts=g.Ticket.discoveries()
 	for level in 36:
 		order.issue(level,100,counts,g.rng)
 		assert(order.item<4 and g.NEED[order.item]<=level)
@@ -869,8 +916,9 @@ func unit_test():
 	old_order.labels=[3,0,1]
 	order.restore(old_order)
 	assert(order.labels==[0,1,2,3])
-	for i in 3:
-		var found=[1,1,1]
+	for i in g.Ticket.odd_count():
+		var found=g.Ticket.discoveries()
+		found.fill(1)
 		found[i]=0
 		order.issue(16,16,found,g.rng)
 		assert(order.item==i+4 and order.labels==[order.item])
@@ -901,6 +949,11 @@ func start(scene):
 	full="--verify" in OS.get_cmdline_user_args()
 	await get_tree().process_frame
 	unit_test()
+	if "--cakes" in OS.get_cmdline_user_args():
+		await pastry_test()
+		await label_machine_test()
+		get_tree().quit()
+		return
 	if "--reels" in OS.get_cmdline_user_args():
 		await reel_test()
 		await label_machine_test()
@@ -1303,6 +1356,7 @@ func start(scene):
 	await arrivals_test()
 	await reel_test()
 	await label_machine_test()
+	await pastry_test()
 	await brush_test()
 	await taproom_test()
 	await supply_scene_test()

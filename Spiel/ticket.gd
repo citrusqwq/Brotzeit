@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Prices, payments and savings are integer euro cents.
-const BASE_CENTS=[50,60,70,80,100,120,110]
+const BASE_CENTS=[50,60,70,80,100,120,110,135,145]
 const PACK_PERCENT=30
 const UNLOCK=[0,5,8,12]
 const FIRST_ODD=10
@@ -24,6 +24,13 @@ var labels:
 var marks=[]
 var caption=""
 var payout=0
+
+static func odd_count():return BASE_CENTS.size()-UNLOCK.size()
+
+static func discoveries(saved=[]):
+	var counts=[]
+	for i in odd_count():counts.append(saved[i] if i<saved.size() else 0)
+	return counts
 
 func bread_count():
 	if available:return available
@@ -50,9 +57,9 @@ func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false):
 	var count=bread_count()
 	if done>=FIRST_ODD and done>=odd and not wholesale and qty==1:
 		var unseen=[]
-		for i in 3:
-			if not found[i]:unseen.append(i+4)
-		item=unseen[rng.randi_range(0,unseen.size()-1)] if unseen.size() else rng.randi_range(4,6)
+		for i in odd_count():
+			if not found[i]:unseen.append(i+UNLOCK.size())
+		item=unseen[rng.randi_range(0,unseen.size()-1)] if unseen.size() else rng.randi_range(UNLOCK.size(),BASE_CENTS.size()-1)
 	elif done in UNLOCK:
 		item=UNLOCK.find(done)
 	else:

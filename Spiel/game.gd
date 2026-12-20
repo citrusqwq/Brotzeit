@@ -56,7 +56,7 @@ var axis=0
 var axis_sample=Vector2.ZERO
 var key_target=0.0
 var next_odd=Ticket.FIRST_ODD
-var found=[0,0,0]
+var found=Ticket.discoveries()
 var saved_state=ORDER
 var saved_progress=0.0
 var saved_z=0.0
@@ -375,7 +375,7 @@ func restore():
 	if shop.size()!=11 or order.size()!=4 or work.size() not in [8,9]:return
 	money=shop[0];orders=shop[1];levels=shop[2];motor=shop[3];robot=shop[4]
 	labeling=shop[5];tool=shop[6];thickness=shop[7];sfx.muted=shop[8]
-	next_odd=shop[9];found=shop[10]
+	next_odd=shop[9];found=Ticket.discoveries(shop[10])
 	pub_best=data.get_value("bakery","pub_best",0)
 	pub_drinks=data.get_value("bakery","pub_drinks",0)
 	pub_serving=data.get_value("bakery","serving",{})
@@ -420,7 +420,7 @@ func reset_game():
 	owned_tools=[true,false,false];owned_boards=[true,false,false,false]
 	board_id=0;select_board(0);ui.category=0
 	levels=[0,0,0,0,0]
-	tool=0;labeling=false;next_odd=Ticket.FIRST_ODD;found=[0,0,0]
+	tool=0;labeling=false;next_odd=Ticket.FIRST_ODD;found=Ticket.discoveries()
 	peeling=false
 	money=0;orders=0;thickness=12
 	motor=false;robot=false;menu=0;carrying=false
@@ -627,10 +627,13 @@ func saw(travel):
 	ticket.patience=-1
 	var hard=progress<0.16 or progress>0.88
 	var depth=cut_height(pieces[cutn].b)/H[type_id]
-	var resistance=[4.25,4.0,4.6,5.1,3.8,5.8,4.0][type_id]*(0.84+0.16*depth)
+	var resistance=[4.25,4.0,4.6,5.1,3.8,5.8,4.0,3.55,4.45][type_id]*(0.84+0.16*depth)
 	# Integrate through crust boundaries even when the OS coalesces mouse motion.
 	var work=dist*CUT_POWER[tool]*(1.0+0.08*levels[0])/resistance
-	for layer in [[0.16,1.62],[0.88,0.90],[1.0,1.36]]:
+	var layers=[[.16,1.62],[.88,.90],[1.,1.36]]
+	# Glaze, crumb, hollow core, then the lower wall and glaze.
+	if type_id==BAUM:layers=[[.055,2.1],[.32,.96],[.67,.33],[.945,.96],[1.,1.7]]
+	for layer in layers:
 		if progress>=layer[0]:continue
 		var need=(layer[0]-progress)*layer[1]
 		if work<need:
@@ -724,7 +727,7 @@ func drop_tag(at,automatic=false):
 	machine_running=false
 	if ticket.rejected:nudge("品种、厚度和标签需与订单一致")
 	elif ticket.complete() and orders in NEED:nudge("新品解锁  ·  "+DE[NEED.find(orders)])
-	elif type_id>=4 and found.count(0)==0 and found[type_id-4]==1:nudge("三种奇怪的切片都集齐了！")
+	elif type_id>=4 and found.count(0)==0 and found[type_id-4]==1:nudge("意外来料图鉴集齐了！")
 	save()
 
 func expand_line():
@@ -769,7 +772,12 @@ func spawn_crumbs(count,x,y):
 		var size=rng.randf_range(0.009,0.035)
 		var side=1 if rng.randf()<0.68 else -1
 		var pos=Vector3(x-0.02,maxf(0.12,y),side*W[type_id]*rng.randf_range(0.7,1.05))
-		var m=box(self,Vector3(size*1.6,size,size*0.88),pos,matter[rng.randi_range(0,4) if type_id<4 else type_id+1])
+		var tint=rng.randi_range(0,4) if type_id<4 else type_id+1
+		if type_id==BAUM and i%3:tint=3
+		if type_id==STOLLEN:
+			size*=.56
+			if i%4==0:tint=1
+		var m=box(self,Vector3(size*1.6,size,size*0.88),pos,matter[tint])
 		m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.rotation=Vector3(rng.randf(),rng.randf(),rng.randf())*3
 		var v=Vector3(rng.randf_range(-1.6,0.6),rng.randf_range(0.22,1.8),side*rng.randf_range(0.45,2.28))

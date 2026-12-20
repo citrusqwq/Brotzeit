@@ -103,7 +103,63 @@ void pores(int kind){
   }
  }
 }
-int main(){
+// The Baumkuchen face is an unwrapped annulus. U goes from the hollow
+// centre to the glaze, V travels around the spit.
+void pastry(int kind){
+ for(int y=0;y<W;y++)for(int x=0;x<W;x++){
+  double u=x/1024.,v=y/1024.,grain=r()-.5;
+  double a=fb(x/90.,y/65.),b=fb(x/16.,y/11.,4),c=n(x/2.,y/2.);
+  P p;
+  if(kind==0){
+   double flow=fb(x/10.+a*1.3,y/170.);
+   p=P{77,39,26}*(1+.17*a+.14*flow+.085*b+.082*grain);
+  }else if(kind==1){
+   double band=13*u+.19*a+.058*b+.03*c+.08*sin(v*31+u*7);
+   double browning=exp(-pow((band-floor(band)-.52)/.13,2));
+   p=mix(P{247,197,111},P{153,75,27},browning*.88+.14*a+.14*b);
+   p=p*(1+.055*c+.075*grain+.05*b);
+  }else if(kind==2){
+   double white=sat((.267-abs(v-.5)+.13*a+.056*b+.029*grain)*23);
+   P butter=mix(P{112,51,14},P{236,154,65},.6+.58*a+.24*b);
+   P sugar=P{247,240,229}*(.94+.109*a+.122*b+.126*c+.19*grain);
+   p=mix(butter,sugar,white)*(1+.09*c+.09*grain);
+  }else{
+   p=P{239,201,141}*(1+.15*a+.135*b+.094*c+.142*grain);
+  }
+  im[y][x]=p;
+ }
+}
+void fruit(){
+ // Irregular cut raisins, almonds, candied citron and orange peel.
+ P tones[]={{59,26,17},{98,42,19},{152,75,25},{240,129,19},{213,173,63},{255,236,190}};
+ for(int i=0;i<470;i++){
+  int kind=i<160?int(r()*2.38):3+int(r()*3);
+  double x=r()*W,y=r()*W,a=(kind<3?16+20*r():5+16*r());
+  double b=a*(.38+.59*r()),ang=r()*6.283,C=cos(ang),S=sin(ang);
+  int L=int(a*1.55);
+  for(int j=max(0,int(y)-L);j<=min(W-1,int(y)+L);j++)for(int k=max(0,int(x)-L);k<=min(W-1,int(x)+L);k++){
+   double u=k-x,v=j-y,X=(u*C-v*S)/a,Y=(u*S+v*C)/b;
+   double d=sqrt(X*X+Y*Y)+.26*fb(k/12.,j/15.,3)+.09*n(k/2.,j/2.);
+   if(d>1.3)continue;
+   double fleck=fb(k/6.,j/5.,3);
+   P p=tones[kind]*(1+.38*fleck+.22*(r()-.5)-.28*sat((d-.7)*4));
+   if(kind<3)p=mix(p,P{215,120,49},sat(.6*fleck+.18-.28*d));
+   auto &base=im[j][k];
+   base=mix(base*(1-.18*sat((1.3-d)*4)),p,(1.06-d)*9);
+  }
+ }
+}
+int main(int argc,char **argv){
+ if(argc==2 && string(argv[1])=="cakes"){
+  vector<string> names={"kuvertuere","ringe","zucker","stollen"};
+  for(int i=0;i<4;i++){
+   pastry(i);
+   if(i==1||i==3)pores(1);
+   if(i==3)fruit();
+   save(names[i]);
+  }
+  return 0;
+ }
  vector<string> names={"maple","slate","flour","toast","open","fine","skin","gurke","graphite","sponge","plain"};
  for(int i=0;i<(int)names.size();i++){
   base(i);

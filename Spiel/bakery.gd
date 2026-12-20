@@ -1,16 +1,18 @@
 extends Node3D
 # All cut coordinates are millimetres. Keep the loaf and the board at one physical scale.
+const BAUM=7
+const STOLLEN=8
 const DEFAULT_MM=180
 const SPONGE_MM=108
 const U=4.56/DEFAULT_MM
 var length_mm=DEFAULT_MM
 var span=DEFAULT_MM*U
 var start_x=-1.80
-const CN = ["农家圆面包","斯佩耳特小麦面包","葵花籽面包","黑麦面包","一根黄瓜","巨型铅笔","洗碗海绵"]
-const DE = ["Bauernbrot","Dinkelbrot","Sonnenkernbrot","Roggenbrot","Gewürzgurke","Bleistift","Spülschwamm"]
-const ACCENT = ["a35025","206959","c07610","772f3a","659036","db6927","268899"]
-const W = [2.215,1.34,1.31,1.67,0.70,0.725,1.055]
-const H = [1.525,2.36,2.17,1.81,1.40,1.26,1.06]
+const CN = ["农家圆面包","斯佩耳特小麦面包","葵花籽面包","黑麦面包","一根黄瓜","巨型铅笔","洗碗海绵","年轮蛋糕","圣诞果干面包"]
+const DE = ["Bauernbrot","Dinkelbrot","Sonnenkernbrot","Roggenbrot","Gewürzgurke","Bleistift","Spülschwamm","Baumkuchen","Christstollen"]
+const ACCENT = ["a35025","206959","c07610","772f3a","659036","db6927","268899","763d22","a32536"]
+const W = [2.215,1.34,1.31,1.67,0.70,0.725,1.055,1.205,1.425]
+const H = [1.525,2.36,2.17,1.81,1.40,1.26,1.06,2.41,1.69]
 var tools=[]
 const N = 112
 const PIECE_H = 0.047
@@ -349,19 +351,20 @@ func create_space():
 	crumb_atlas.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/krume.png"))
 	bakery_atlas.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/backstube.png"))
 	for i in CN.size():
-		var pic=bakery_surface([0,1,6,7][i]) if i<4 else image_part(["skin","plain","sponge"][i-4])
-		var col=surface(pic,["d6d8d1","f9ffff","c9c1b6","afaba2","ffffff","ffffff","ffffff"][i],[1.10,1.25,1.1,1.17,1.1,0.0,2.1][i])
+		var pic=bakery_surface([0,1,6,7][i]) if i<4 else image_part(["skin","plain","sponge","kuvertuere","zucker"][i-4])
+		var col=surface(pic,["d6d8d1","f9ffff","c9c1b6","afaba2"][i] if i<4 else "ffffff",[1.10,1.25,1.1,1.17,1.1,0.0,2.1,.42,1.5][i])
 		col.vertex_color_use_as_albedo=true
 		if i in [4,5]:col.roughness=0.36
+		if i==BAUM:col.roughness=.399
 		skin_img.append(pic)
 		bark.append(baked_material(col,i) if i<4 else col)
-		var heart=bakery_surface([4,5,3,4][i]) if i<4 else image_part(["gurke","graphite","sponge"][i-4])
-		var crumb=surface(heart,["e9e5e3","fffef6","e5e1de","c6bdb0","ffffff","ffffff","ffffff"][i],0.90 if i<4 or i==6 else 0.19)
+		var heart=bakery_surface([4,5,3,4][i]) if i<4 else image_part(["gurke","graphite","sponge","ringe","stollen"][i-4])
+		var crumb=surface(heart,["e9e5e3","fffef6","e5e1de","c6bdb0"][i] if i<4 else "ffffff",.19 if i in [4,5] else .9)
 		crumb.vertex_color_use_as_albedo=true
 		inside.append(crumb)
 		styles.append(mat(ACCENT[i]))
 		label.append(make_label(i))
-	for c in ["a26532","673217","db9c52","e7bc78","ffe0a2","7aab27","ffb526","ffe053"]:matter.append(mat(c))
+	for c in ["a26532","673217","db9c52","e7bc78","ffe0a2","7aab27","ffb526","ffe053","542a1b","fcf5e6"]:matter.append(mat(c))
 	create_knife()
 	tools.append(knife)
 	create_saws()
@@ -398,6 +401,21 @@ func profile(theta,k,t):
 		var f=0.045+0.955*clampf(t*5,0,1)
 		var r=h*0.5/cos(fposmod(theta+PI/6,PI/3)-PI/6)
 		return Vector2(h*0.5+r*c*f,r*s*f)
+	if k==BAUM:
+		# Six slightly uneven ridges left by the comb on the turning spit.
+		var turn=TAU*6*t+.39*sin(12*t+theta)+.16*sin(theta*3)+.21*cos(19*t)
+		var ridge=pow(.5-.5*cos(turn+.48*sin(turn)),1.6)
+		var radius=w-.184+.159*ridge+.016*sin(7*theta+15*t)+.019*sin(theta*3-18*t)
+		return Vector2(w+c*radius,s*radius)
+	if k==STOLLEN:
+		var taper=sqrt(1.-.91*pow(u,10))
+		var z=w*taper*s
+		var top=.32+.68*c
+		if c>=0.:
+			# One flap folds over the other, leaving a sugar-filled seam.
+			top-=.176*exp(-pow((s-.46-.076*sin(9*t))/.108,2))+.124*s*smoothstep(0.,.42,c)
+		else:top=.32*pow(1.+c,2.7)
+		return Vector2(h*(top*taper+.4*(1.-taper)),z)
 	# Scrubbing sponge. Follow its perimeter at nearly uniform spacing
 	# so that the porous texture and the scouring layer wrap over the sides.
 	var d=absf(theta)/PI*(2*w+h)
@@ -493,6 +511,13 @@ func prepare_shape(kind,resume_mm=0):
 				if y>h*0.806:color=Color("228145")
 				z+=dir.y*grain*0.4
 				y=maxf(0,y+dir.x*grain*0.5)
+			elif kind==BAUM:
+				y=maxf(0.,y+dir.x*n*.016)
+				z+=dir.y*n*.016
+			elif kind==STOLLEN:
+				var crumb=.105*noise.get_noise_3d(x*2.9,y*2.9,z*2.9)+grain*.99
+				y=maxf(0.,y+crumb*smoothstep(.04,.5,y))
+				z+=dir.y*crumb
 			var pos=Vector3(x,y,z)
 			col.append([pos,uv,color])
 			var chance=0.0
@@ -506,7 +531,31 @@ func prepare_shape(kind,resume_mm=0):
 		outlines.append(col)
 	cache[key]=[outlines,seeds]
 
+# Build the bore as a separate inner surface so the hole stays open through
+# every slice. Both sides of a cut share the same ring and crumb coordinates.
+func bore(mm,k,offset):
+	var angle=TAU*(float(k)/N-.5)
+	var r=.419+.006*sin(4*angle+mm*.06)
+	return Vector3(mm*U-offset,W[BAUM]+r*cos(angle),r*sin(angle))
+
+func ring_face(g,mm,offset,left):
+	var a=mesh_data()
+	var rows=[0.,.04,.42,.8,.962,.978,1.]
+	for j in rows.size():
+		var f=rows[j]
+		for k in N+1:
+			var outer=outlines[mm][k][0]-Vector3(offset,0,0)
+			var p=bore(mm,k,offset).lerp(outer,f)
+			var uv=Vector2(.025+.93*f+.009*sin(7*TAU*k/N+mm*.05)*sin(f*PI),.04+.91*k/N+.022*sin(mm*.071))
+			var c=Color.WHITE
+			if j==0:c=Color("b78c5f")
+			if j>=5:c=Color("512b23")
+			put(a,p,uv,c)
+			if j and k:join(a,(j-1)*(N+1)+k-1,N+1,left)
+	return geo(g,solid(a,inside[BAUM]),null)
+
 func face(g,mm,offset,left):
+	if type_id==BAUM:return ring_face(g,mm,offset,left)
 	var a=mesh_data()
 	var curve=[0.0001,0.5,0.83,0.902,0.939,0.966,0.982,1.0]
 	var tints=[1.0,1.0,1.0,1.0,0.97,0.83,0.61,0.48]
@@ -520,7 +569,7 @@ func face(g,mm,offset,left):
 			var blend=f+sin(k*12.23)*0.013*(1.0 if j>1 and j<7 else 0.0)
 			var p=center.lerp(edge,blend)
 			var uv=Vector2(p.z,-p.y+center.y)/sz
-			var patch_scale=[4.93,3.22,3.03,3.77,2,2,2][type_id]
+			var patch_scale=[4.93,3.22,3.03,3.77][type_id] if type_id<4 else 2.
 			uv=Vector2(p.z,center.y-p.y)/patch_scale+Vector2(0.5+0.033*sin(mm*0.077),0.49+0.068*cos(mm*0.082))
 			var c=tints[j]
 			var tint=Color(c,c*(1.0 if j<5 else 0.815),c*(1.0 if j<5 else 0.66))
@@ -530,9 +579,15 @@ func face(g,mm,offset,left):
 				tint=Color.WHITE
 				if type_id==5 and (j>=6 or mm>0.9*length_mm):tint=loop[k][2]
 				if type_id==6 and p.y>H[6]*0.806:tint=Color("228145")
+				if type_id==STOLLEN:
+					uv=Vector2(p.z,center.y-p.y)/3.48+Vector2(.5+.037*sin(mm*.04),.5+.14*cos(mm*.048))
+					if j>=5:tint=Color("ab5c2d") if j==5 or p.y<.24 else Color("ffffff")
+					if mm in [0,length_mm]:
+						uv=Vector2(.48+p.z*.26,.82-p.y*.27)
+						tint=Color.WHITE
 			put(a,p,uv,tint)
 			if j and k:join(a,(j-1)*(N+1)+k-1,N+1,left)
-	var heel=(mm in [0,length_mm] and type_id in [0,4,5]) or (type_id==5 and mm>0.9*length_mm)
+	var heel=(mm in [0,length_mm] and type_id in [0,4,5,STOLLEN]) or (type_id==5 and mm>0.9*length_mm)
 	return geo(g,solid(a,bark[type_id] if heel else inside[type_id]),null)
 
 func part(from_mm,to_mm,p):
@@ -544,6 +599,13 @@ func part(from_mm,to_mm,p):
 			put(a,u[0]-Vector3(from_mm*U,0,0),u[1],u[2])
 			if mm>from_mm and j>0:join(a,(mm-from_mm-1)*(N+1)+j-1,N+1,true)
 	var mantle=geo(o,solid(a,bark[type_id]),null)
+	if type_id==BAUM:
+		var wall=mesh_data()
+		for mm in [from_mm,to_mm]:
+			for k in N+1:
+				put(wall,bore(mm,k,from_mm*U),Vector2(.08+.8*mm/length_mm,.05+.9*k/N),Color("aa744c"))
+				if k and mm==to_mm:join(wall,k-1,N+1)
+		geo(o,solid(wall,inside[BAUM]),null)
 	if type_id in [1,2]:
 		var stem=MultiMeshInstance3D.new()
 		var mmsh=MultiMesh.new()
@@ -738,11 +800,15 @@ void fragment(){
 func wrap_point(k,t,a,f):
 	var q=profile(a,k,t)
 	var mid=Vector2(H[k]*0.5,0)
-	if k in [0,4,5]:
+	if k==BAUM:q=mid+Vector2(cos(a),sin(a))*W[k]
+	if k in [0,4,5,STOLLEN]:
 		# Gradually gather the sleeve over its ends, keeping room for the shoulders.
 		var r=profile(a,k,clampf(t,0.12,0.88))
 		if k==0:mid.x=profile(0,k,clampf(t,0.12,0.88)).x*0.5
 		if t<0.12 or t>0.88:q=r
+	# The taut sleeve bridges the Stollen fold instead of dipping into it.
+	if k==STOLLEN and cos(a)>0.:
+		q.x=H[k]*(.32+.68*cos(a)+(.022-.115*sin(a))*smoothstep(0.,.42,cos(a)))
 	return mid+(q-mid)*f
 
 func bag(p,kind):

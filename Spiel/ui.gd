@@ -696,17 +696,18 @@ func food_collection(g):
 		else:middle("再装 %d 袋"%(g.NEED[i]-g.supply.shipped),x+106,526,17,MUTED)
 	text("意外来料",278,592,19,PAPER,head)
 	text("装满 10 袋后随机出现",380,592,16,MUTED)
-	for i in 3:
-		var x=276+i*300
-		pill(Rect2(x,609,288,153),INK,13)
+	for i in g.found.size():
+		var x=276+i*180
+		var id=i+g.NEED.size()
+		pill(Rect2(x,609,168,166),INK,13)
 		if g.found[i]:
-			draw_texture_rect(trays[i+4],Rect2(x-8,642,164,93),false)
-			text(g.CN[i+4],150+x,662,19,PAPER,head)
-			text("满分 "+g.euros(g.Ticket.full_price(i+4,g.levels[1])),150+x,695,16,HONEY,head)
-			text("已装 %d 袋"%g.found[i],150+x,724,15,MUTED)
+			draw_texture_rect(trays[id],Rect2(x+3,607,162,92),false)
+			middle(g.CN[id],x+84,711,17,PAPER,head)
+			middle("满分 "+g.euros(g.Ticket.full_price(id,g.levels[1])),x+84,736,15,HONEY,head)
+			middle("已装 %d 袋"%g.found[i],x+84,760,15,MUTED)
 		else:
-			middle("?",x+144,689,48,LOW,logo)
-			middle("尚未发现",x+144,729,16,MUTED)
+			middle("?",x+84,689,48,LOW,logo)
+			middle("尚未发现",x+84,729,16,MUTED)
 
 func gear_button(g,i,r):
 	var owned=g.owned_tools[i] if category==1 else g.owned_boards[i]
