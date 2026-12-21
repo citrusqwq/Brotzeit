@@ -698,6 +698,12 @@ func pause_panel(g):
 		button(Rect2(726,634,196,54),localize("保存并退出"),"quit")
 	else:button(Rect2(518,634,404,54),localize("保存并退出"),"quit")
 
+func interval_text(inbox,windows):
+	var seconds=localize("约 %d 秒")
+	var current=seconds%inbox.mean_time(windows[inbox.level])
+	if inbox.cost()>0:current+=" → "+seconds%inbox.mean_time(windows[inbox.level+1])
+	return current
+
 func shop(g):
 	pill(Rect2(236,85,968,730),PANEL,20,true)
 	var tabs=[2,g.GEAR,3,g.STATS]
@@ -751,9 +757,10 @@ func shop(g):
 	line(Vector2(314,742),Vector2(325,747),HONEY,2.5)
 	text(localize("街区宣传"),373,735,22,PAPER,head)
 	for i in 3:pill(Rect2(512+i*25,723,20,7),HONEY if i<inbox.level else LOW,3)
-	var rate=localize("约 %d 秒")%inbox.mean_time(inbox.COUNTER[inbox.level])
-	if inbox.cost()>0:rate+=" → "+localize("约 %d 秒")%inbox.mean_time(inbox.COUNTER[inbox.level+1])
-	text(localize("散客间隔  ")+rate+localize("    ·    供货同步提速"),373,768,17,MUTED,null,553)
+	var rate=localize("散客间隔  ")+interval_text(inbox,inbox.COUNTER)
+	if g.supply.bulk_intro:
+		rate+="    ·    "+localize("供货间隔  ")+interval_text(inbox,inbox.FREIGHT)
+	text(rate,373,768,17,MUTED,null,553)
 	if inbox.cost()>0:
 		button(Rect2(942,717,216,49),localize("宣传   ")+g.euros(inbox.cost()),"advertise",0,1 if g.money>=inbox.cost() else 4,17)
 	else:middle(localize("已满级"),1050,750,18,MUTED,head)

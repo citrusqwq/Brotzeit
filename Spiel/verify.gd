@@ -562,9 +562,14 @@ func arrivals_test():
 		arrivals.upgrade()
 		var tier=mini(i+1,3)
 		assert(arrivals.level==tier and is_equal_approx(arrivals.counter_in,[18.,14.,10.,7.][tier]*.5))
-		assert(is_equal_approx(arrivals.freight_in,[56.,42.,31.,22.][tier]*.5))
+		assert(is_equal_approx(arrivals.freight_in,[56.,42.,31.,11.][tier]*.5))
 	arrivals.restore({"level":0,"counter":37.,"freight":85.})
 	assert(arrivals.counter_in==22. and arrivals.freight_in==64.)
+	# An old max-level save should not have to run out the former 25 s timer.
+	arrivals.restore({"level":3,"counter":5.,"freight":25.})
+	assert(arrivals.counter_in==5. and arrivals.freight_in==13.)
+	arrivals.restore({"level":3,"counter":3.,"freight":2.})
+	assert(arrivals.freight_in==2.)
 	g.reset_game()
 	# A second timer can expire during the stamp. Never print past a pending unlock.
 	g.orders=8
@@ -681,6 +686,25 @@ func arrivals_test():
 	g.start_motor()
 	assert(g.auto_cut() and g.ticket.patience<0)
 	await shot("receipt-motor")
+	g.reset_game()
+	g.supply.shipped=100
+	g.supply.bulk_intro=true
+	g.supply.level=g.Supply.COST.size()
+	g.inbox.level=2
+	g.inbox.freight_in=31.
+	g.inbox.counter_in=10.
+	g.money=g.inbox.cost()
+	g.open_menu(2)
+	await shot("advertise-supply")
+	g.advertise()
+	assert(g.inbox.level==3 and g.inbox.freight_in==11. and g.inbox.counter_in==7.)
+	await shot("advertise-max")
+	g.open_menu(0)
+	g.tick_orders(10.9)
+	assert(g.waiting and not g.pending_delivery())
+	g.tick_orders(.2)
+	assert(g.pending_delivery() and g.inbox.pending.size()==2)
+	assert(g.inbox.freight_in>=9. and g.inbox.freight_in<=13.)
 	g.reset_game()
 	print("ARRIVALS PASS: FIFO, capacity, abandoning, idle, clock, pause, upgrades, protected work")
 

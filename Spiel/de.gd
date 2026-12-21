@@ -82,7 +82,7 @@ const TEXT={
 	"已安装":"Installiert",
 	"街区宣传":"Werbung",
 	"散客间隔  ":"Theke  ",
-	"    ·    供货同步提速":"   ·   Auch Filialen bestellen öfter",
+	"供货间隔  ":"Filialen  ",
 	"宣传   ":"Werben   ",
 	"已完成订单":"Abgeschlossen",
 	"已制作":"Verpackt",

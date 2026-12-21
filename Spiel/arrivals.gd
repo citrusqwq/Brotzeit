@@ -5,7 +5,7 @@ const CAPACITY=3
 const COSTS=[450,1400,3200]
 const OPENING=5
 const COUNTER=[Vector2(14,22),Vector2(11,17),Vector2(8,12),Vector2(5,9)]
-const FREIGHT=[Vector2(48,64),Vector2(36,48),Vector2(26,36),Vector2(19,25)]
+const FREIGHT=[Vector2(48,64),Vector2(36,48),Vector2(26,36),Vector2(9,13)]
 
 var pending=[]
 var level=0
