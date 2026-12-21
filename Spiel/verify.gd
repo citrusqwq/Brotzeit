@@ -84,15 +84,22 @@ func seed_colors():
 func check_seeds():
 	for id in [1,2]:
 		g.begin(id,false)
+		var shell=g.pieces[0].shell.mesh
+		var film=g.bagmesh.get_child(0).mesh
 		var original=seed_colors()
 		assert(not original.is_empty())
 		for width in [13,12,11,10,9,8,9,10,11,12,13,14,15,16,17,18]:
 			g.change_width(signi(width-g.thickness))
 			assert(g.thickness==width and seed_colors()==original)
+			if width==12:assert(g.pieces[0].shell.mesh==shell)
+			assert(g.slice_meshes.size()<=g.SLICE_LIMIT)
 			await get_tree().process_frame
 		cut()
 		g.change_width(-1)
 		assert(g.cutn==1 and g.thickness==17 and seed_colors()==original)
+		g.reset_game()
+		g.begin(id,false)
+		assert(g.bagmesh.get_child(0).mesh==film and not g.bagmesh.visible and not g.cutn)
 		g.reset_game()
 	print("SEEDS PASS: 8-18 mm both seeded loaves keep every seed tint before and after the first cut")
 
@@ -2045,9 +2052,10 @@ func unit_test():
 	legacy.restore(legacy.store(),42)
 	assert(legacy.partial_time and legacy.play_seconds==12.5)
 	g.wake_time=0
-	assert(g.frame_limit(false)==12)
+	assert(g.frame_limit(false)==10)
 	g.open_menu(1)
-	assert(g.frame_limit(true)==24)
+	g.wake_time=0.
+	assert(g.frame_limit(true)==24 and g.frame_limit(false)==5)
 	g.open_menu(0)
 	assert(g.frame_limit(true)==60)
 	framing_test()

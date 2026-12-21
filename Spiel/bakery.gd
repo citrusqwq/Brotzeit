@@ -59,6 +59,12 @@ var type_id=0
 var rng=RandomNumberGenerator.new()
 var machine_base
 var cache={}
+# Shared, immutable mesh resources only. Each order owns its own scene nodes.
+const SLICE_LIMIT=96
+var slice_meshes={}
+var bag_meshes={}
+var seed_offsets=PackedInt32Array()
+var seed_model:SphereMesh
 
 # The desktop distribution includes a Chinese fallback for systems
 # without installed CJK fonts. Source builds can use local fonts.
@@ -541,14 +547,17 @@ func prepare_shape(kind,resume_mm=0):
 	if cache.has(key):
 		outlines=cache[key][0]
 		seeds=cache[key][1]
+		seed_offsets=cache[key][2]
 		return
 	outlines=[]
 	seeds=[]
+	seed_offsets=PackedInt32Array()
 	var h=H[kind]
 	var w=W[kind]
 	var local=RandomNumberGenerator.new()
 	local.seed=85420+kind
 	for mm in length_mm+1:
+		seed_offsets.append(seeds.size())
 		var col=[]
 		var t=mm/float(length_mm)
 		var x=t*span
@@ -627,7 +636,7 @@ func prepare_shape(kind,resume_mm=0):
 				var tint=SEED_COLORS[seeds.size()%SEED_COLORS.size()]
 				seeds.append([mm,pos+Vector3(0,cos(angle),sin(angle))*0.005,angle,local.randf_range(-1.55,1.55),local.randf_range(0.55,1.09),tint])
 		outlines.append(col)
-	cache[key]=[outlines,seeds]
+	cache[key]=[outlines,seeds,seed_offsets]
 
 # Build the bore as a separate inner surface so the hole stays open through
 # every slice. Both sides of a cut share the same ring and crumb coordinates.
@@ -636,7 +645,7 @@ func bore(mm,k,offset):
 	var r=.419+.006*sin(4*angle+mm*.06)
 	return Vector3(mm*U-offset,W[BAUM]+r*cos(angle),r*sin(angle))
 
-func ring_face(g,mm,offset,left):
+func ring_face(mm,offset,left):
 	var a=mesh_data()
 	var rows=[0.,.04,.42,.8,.962,.978,1.]
 	for j in rows.size():
@@ -650,10 +659,10 @@ func ring_face(g,mm,offset,left):
 			if j>=5:c=Color("512b23")
 			put(a,p,uv,c)
 			if j and k:join(a,(j-1)*(N+1)+k-1,N+1,left)
-	return geo(g,solid(a,inside[BAUM]),null)
+	return solid(a,inside[BAUM])
 
-func face(g,mm,offset,left):
-	if type_id==BAUM:return ring_face(g,mm,offset,left)
+func face(mm,offset,left):
+	if type_id==BAUM:return ring_face(mm,offset,left)
 	var a=mesh_data()
 	var curve=[0.0001,0.5,0.83,0.902,0.939,0.966,0.982,1.0]
 	var tints=[1.0,1.0,1.0,1.0,0.97,0.83,0.61,0.48]
@@ -686,50 +695,70 @@ func face(g,mm,offset,left):
 			put(a,p,uv,tint)
 			if j and k:join(a,(j-1)*(N+1)+k-1,N+1,left)
 	var heel=(mm in [0,length_mm] and type_id in [0,4,5,STOLLEN]) or (type_id==5 and mm>0.9*length_mm)
-	return geo(g,solid(a,bark[type_id] if heel else inside[type_id]),null)
+	return solid(a,bark[type_id] if heel else inside[type_id])
 
-func part(from_mm,to_mm,p):
-	var o=node(p)
+func slice_geometry(from_mm,to_mm):
+	var key=Vector4i(type_id,length_mm,from_mm,to_mm)
+	if slice_meshes.has(key):
+		var hit=slice_meshes[key]
+		slice_meshes.erase(key)
+		slice_meshes[key]=hit
+		return hit
 	var a=mesh_data()
 	for mm in range(from_mm,to_mm+1):
 		for j in N+1:
 			var u=outlines[mm][j]
 			put(a,u[0]-Vector3(from_mm*U,0,0),u[1],u[2])
 			if mm>from_mm and j>0:join(a,(mm-from_mm-1)*(N+1)+j-1,N+1,true)
-	var mantle=geo(o,solid(a,bark[type_id]),null)
+	var mantle=solid(a,bark[type_id])
+	var inner
+	var grains
 	if type_id==BAUM:
 		var wall=mesh_data()
 		for mm in [from_mm,to_mm]:
 			for k in N+1:
 				put(wall,bore(mm,k,from_mm*U),Vector2(.08+.8*mm/length_mm,.05+.9*k/N),Color("aa744c"))
 				if k and mm==to_mm:join(wall,k-1,N+1)
-		geo(o,solid(wall,inside[BAUM]),null)
+		inner=solid(wall,inside[BAUM])
 	if type_id in [1,2]:
-		var stem=MultiMeshInstance3D.new()
-		var mmsh=MultiMesh.new()
-		var grain=SphereMesh.new()
-		grain.radial_segments=7
-		grain.rings=3
-		grain.height=2
-		grain.radius=1
-		mmsh.mesh=grain
-		mmsh.transform_format=MultiMesh.TRANSFORM_3D
-		mmsh.use_colors=true
-		var tex=mat("c7baa5")
-		tex.vertex_color_use_as_albedo=true
-		grain.material=tex
-		var subset=seeds.filter(func(s):return s[0]>=from_mm and s[0]<to_mm)
-		mmsh.instance_count=subset.size()
-		for i in subset.size():
-			var s=subset[i]
+		if not seed_model:
+			seed_model=SphereMesh.new()
+			seed_model.radial_segments=7
+			seed_model.rings=3
+			seed_model.height=2
+			seed_model.radius=1
+			var tex=mat("c7baa5")
+			tex.vertex_color_use_as_albedo=true
+			seed_model.material=tex
+		grains=MultiMesh.new()
+		grains.mesh=seed_model
+		grains.transform_format=MultiMesh.TRANSFORM_3D
+		grains.use_colors=true
+		var start=seed_offsets[from_mm]
+		grains.instance_count=seed_offsets[to_mm]-start
+		for i in grains.instance_count:
+			var s=seeds[start+i]
 			var basis=Basis(Vector3.RIGHT,s[2])*Basis(Vector3.UP,s[3])
 			basis=basis*Basis.from_scale(Vector3(0.073,0.022,0.033)*s[4])
-			mmsh.set_instance_transform(i,Transform3D(basis,s[1]-Vector3(from_mm*U,0,0)))
-			mmsh.set_instance_color(i,s[5])
+			grains.set_instance_transform(i,Transform3D(basis,s[1]-Vector3(from_mm*U,0,0)))
+			grains.set_instance_color(i,s[5])
+	var result={"shell":mantle,"inner":inner,"grains":grains,
+		"left":face(from_mm,from_mm*U,true),"right":face(to_mm,from_mm*U,false)}
+	if slice_meshes.size()>=SLICE_LIMIT:slice_meshes.erase(slice_meshes.keys()[0])
+	slice_meshes[key]=result
+	return result
+
+func part(from_mm,to_mm,p):
+	var shape=slice_geometry(from_mm,to_mm)
+	var o=node(p)
+	var mantle=geo(o,shape.shell,null)
+	if shape.inner:geo(o,shape.inner,null)
+	if shape.grains:
+		var stem=MultiMeshInstance3D.new()
+		stem.multimesh=shape.grains
 		o.add_child(stem)
-		stem.multimesh=mmsh
-	var first=face(o,from_mm,from_mm*U,true)
-	var last=face(o,to_mm,from_mm*U,false)
+	var first=geo(o,shape.left,null)
+	var last=geo(o,shape.right,null)
 	first.visible=from_mm==0
 	last.visible=to_mm==length_mm
 	o.position.x=from_mm*U
@@ -920,10 +949,10 @@ func wrap_point(k,t,a,f):
 		q.x=H[k]*(.32+.68*cos(a)+(.022-.115*sin(a))*smoothstep(0.,.42,cos(a)))
 	return mid+(q-mid)*f
 
-func bag(p,kind):
-	var root=node(p)
+const BAG_ROWS=81
+func wrap_geometry(kind):
 	var a=mesh_data()
-	var rows=81
+	var rows=BAG_ROWS
 	var segs=116
 	for i in rows:
 		var step=(i-4.0)/(rows-13.0)
@@ -941,9 +970,6 @@ func bag(p,kind):
 			var pos=Vector3(span-x-over-maxf(0,(i-rows+7)*0.061),maxf(0.011,q.x),q.y)
 			put(a,pos,Vector2(step,t))
 			if i and j:join(a,(i-1)*(segs+1)+j-1,segs+1,true)
-	var sleeve=geo(root,solid(a,plastic),null)
-	sleeve.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var finish=node(root)
 	var endfilm=mesh_data()
 	for j in segs+1:
 		var t=TAU*(j/float(segs)-0.5)
@@ -951,8 +977,17 @@ func bag(p,kind):
 			var q=wrap_point(kind,1,t,s*1.10)
 			put(endfilm,Vector3(span*(1.0+4.0/(rows-13.0))+sin(7*t)*0.016,q.x,q.y),Vector2(s,t))
 		if j:join(endfilm,(j-1)*2,2)
-	geo(finish,solid(endfilm,plastic),null).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var clip=node(finish,Vector3(-0.61+(DEFAULT_MM-length_mm)*U*5.0/(rows-13.0),wrap_point(kind,0,0,0).x,0))
+	return [solid(a,plastic),solid(endfilm,plastic)]
+
+func bag(p,kind):
+	var key=Vector2i(kind,length_mm)
+	if not bag_meshes.has(key):bag_meshes[key]=wrap_geometry(kind)
+	var shapes=bag_meshes[key]
+	var root=node(p)
+	geo(root,shapes[0],null).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var finish=node(root)
+	geo(finish,shapes[1],null).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var clip=node(finish,Vector3(-0.61+(DEFAULT_MM-length_mm)*U*5.0/(BAG_ROWS-13.),wrap_point(kind,0,0,0).x,0))
 	cylinder(clip,0.212,0.102,Vector3.ZERO,styles[kind],"x",14)
 	box(clip,Vector3(0.21,0.40,0.11),Vector3(0,0.21,0.13),styles[kind])
 	box(clip,Vector3(0.17,0.035,0.095),Vector3(0,0.28,0.121),gold)

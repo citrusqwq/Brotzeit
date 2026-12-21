@@ -190,6 +190,8 @@ func load_belt(kind):
 	bakery.noise=g.noise
 	bakery.skin_img=g.skin_img
 	bakery.cache=g.cache
+	bakery.slice_meshes=g.slice_meshes
+	bakery.bag_meshes=g.bag_meshes
 	bakery.bark=g.bark
 	bakery.inside=g.inside
 	bakery.styles=g.styles

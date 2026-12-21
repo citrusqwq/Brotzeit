@@ -1204,6 +1204,7 @@ func gather():
 	return 1.0 if state in [LABEL,SEAL,MOVE] else 0.0
 
 func set_pieces(dt,snap=false):
+	settled=true
 	var t=gather()
 	var next=pieces[-1].a*U
 	var next_angle=0.0
@@ -1233,6 +1234,7 @@ func set_pieces(dt,snap=false):
 			elif it.fall<limit:
 				it.speed+=dt*(4.4+16*sin(it.fall))
 				it.fall=minf(limit,it.fall+dt*it.speed)
+			if it.fall<limit:settled=false
 			var angle=it.fall*(1-t)
 			var dx=(it.b-it.a)*U
 			var contact=cos(angle)+sin(angle)*tan(minf(1.08,next_angle))
@@ -1317,9 +1319,24 @@ func sync_tool(dt):
 				knife.rotation.x+=.006*sin(chain_age*131.)
 
 var wake_time=1.0
+var idle_refresh=0.
+var settled=false
+
+func static_menu():
+	return menu in [HOME,1,2,3,4,STATS,GEAR,ALBUM]
+
+func quiet_bench():
+	if menu or wake_time>0. or not notes.is_empty() or not medals.pending.is_empty():return false
+	if not shavings.is_empty() or jars.dirty or dispenser.feeding>=0 or gold_time>0. or misdrop>0.:return false
+	if frame_limit(true)==60:return false
+	if state==ORDER:return ticket.needs_choice() and phase>1.
+	return state==IDLE or (settled and state in [CUT,BAG,LABEL])
+
+func _exit_tree():
+	OS.low_processor_usage_mode=false
 
 func frame_limit(focused):
-	if not focused:return 12
+	if not focused:return 5 if static_menu() else 10
 	if wake_time>0:return 60
 	if menu in [PUB,FINALE] and pub.stage in [pub.FLOWING,pub.SETTLING,pub.DRINKING]:return 60
 	if menu:return 24
@@ -1334,6 +1351,9 @@ func frame_limit(focused):
 func _process(delta):
 	if testmode:return
 	wake_time=maxf(0.,wake_time-delta)
+	# Continue simulation at the regular rate, but let Godot skip unchanged frames.
+	var low=static_menu() or quiet_bench()
+	if OS.low_processor_usage_mode!=low:OS.low_processor_usage_mode=low
 	var cap=frame_limit(get_window().has_focus())
 	if Engine.max_fps!=cap:Engine.max_fps=cap
 	# Keep production and arrivals on the same clock even at the background cap.
@@ -1359,9 +1379,13 @@ func mirror_motion():
 	if state==SEAL:shell_shadow.scale.x*=1.+.8*spread
 
 func advance(dt):
-	if menu in [HOME,ALBUM]:return
+	if static_menu() and notes.is_empty():return
 	if menu in [0,WAREHOUSE,PUB] and notes.is_empty():medals.tick(dt)
-	ui.queue_redraw()
+	var idle=not testmode and quiet_bench()
+	idle_refresh-=dt
+	if not idle or idle_refresh<=0.:
+		ui.queue_redraw()
+		idle_refresh=.20
 	misdrop=maxf(0,misdrop-dt)
 	gold_time=maxf(0.,gold_time-dt)
 	if not notes.is_empty():
@@ -1373,6 +1397,9 @@ func advance(dt):
 			supply.play_seconds+=dt
 		produce(dt)
 		tick_orders(dt)
+		# A fresh ticket or a state transition must always wake the board.
+		if idle and quiet_bench() and not ui.hitboxes.is_empty():return
+		if idle:ui.queue_redraw()
 	if menu:
 		intro_time+=dt
 		if menu in [WAREHOUSE,VICTORY]:depot.update(dt)
@@ -1519,6 +1546,7 @@ func open_menu(id):
 	peeling=false
 	key_target=0
 	menu=id
+	wake_time=1.
 	if menu==ALBUM:ui.album_focus()
 	intro_time=0.0
 	if id in [PUB,FINALE]:
@@ -1625,7 +1653,7 @@ func _input(e):
 				KEY_M:sfx.muted=not sfx.muted;save()
 			return
 	if e is InputEventMouse:cursor=e.position
-	if menu==ALBUM and e is InputEventMouse:ui.queue_redraw()
+	if static_menu() and e is InputEventMouse:ui.queue_redraw()
 	if brush.held and e is InputEventMouse:
 		if e is InputEventMouseMotion:brush.drag(cursor)
 		elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
