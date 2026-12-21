@@ -650,7 +650,15 @@ func _draw():
 			draw_rect(Rect2(0,0,1440,900),Color("030c18bb"))
 			if g.menu in [1,4]:pause_panel(g)
 			else:shop(g)
-	if g.notes.size():
+	if g.medal_time>0. and not g.menu:
+		var y=125-20*(1.-smoothstep(0.,.18,minf(2.-g.medal_time,g.medal_time)))
+		var w=294 if g.german else 206
+		var left=720-w*.5
+		pill(Rect2(left,y-33,w,66),Color("0c1928f8"),16,true)
+		ninja_medal(Vector2(left+43,y),true)
+		text(localize("成就解锁"),left+88,y-6,15,HONEY,body,w-100)
+		text(localize("面包忍者"),left+87,y+20,23,PAPER,head,w-100)
+	elif g.notes.size():
 		var y=163 if g.menu==g.WAREHOUSE else (809 if g.menu else 144)
 		var width=head.get_string_size(g.notes[0],HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+52
 		var center=462 if g.menu==g.WAREHOUSE else 720
@@ -781,6 +789,22 @@ func order_unit(g,kind,value):
 	if kind!=0:return localize("袋")
 	return "Auftrag" if g.german and value==1 else localize("单")
 
+func ninja_medal(p,earned):
+	var gold=HONEY if earned else MUTED
+	var band=Color("ad3e29") if earned else LOW
+	draw_circle(p,26,INK,true,-1,true)
+	ring(p,26,gold,2)
+	# A scored loaf wearing a tied ninja mask.
+	for side in [-1,1]:
+		var tip=p+Vector2(32,side*8)
+		draw_colored_polygon(PackedVector2Array([p+Vector2(15,1),tip,tip+Vector2(-3,side*6)]),band)
+	pill(Rect2(p+Vector2(-18,-14),Vector2(36,29)),gold,12)
+	for i in [-1,0,1]:
+		var a=p+Vector2(7*i,-12)
+		line(a,a+Vector2(-3,6),INK,2)
+	pill(Rect2(p+Vector2(-19,-4),Vector2(38,13)),band,5)
+	for side in [-1,1]:line(p+Vector2(4*side,4),p+Vector2(12*side,1),PAPER,2.4)
+
 func statistics(g):
 	var s=g.supply
 	var waiting=s.waiting_bags(g.ticket,g.inbox.pending)
@@ -788,30 +812,38 @@ func statistics(g):
 	var totals=[s.completed_orders(),made,s.shipped]
 	for i in 3:
 		var x=278+300*i
-		pill(Rect2(x,231,286,148),INK,13)
-		text([localize("已完成订单"),localize("已制作"),localize("已交付")][i],x+24,276,19,LIGHT,head)
+		pill(Rect2(x,224,286,120),INK,13)
+		text([localize("已完成订单"),localize("已制作"),localize("已交付")][i],x+24,259,19,LIGHT,head)
 		var value=str(totals[i])
-		text(value,x+22,346,45,HONEY,small)
+		text(value,x+22,316,45,HONEY,small)
 		var w=small.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,45).x
-		text(order_unit(g,i,totals[i]),x+34+w,345,18,MUTED,head)
+		text(order_unit(g,i,totals[i]),x+34+w,315,18,MUTED,head)
 	var groups=[
 		[[localize("前台已完成"),s.retail_orders],[localize("供货已交付"),s.batches],[localize("超时取消"),s.cancelled_orders]],
 		[[localize("满分"),s.perfect_bags],[localize("已装好，待交付"),waiting],[localize("退回重做"),s.returned_bags]]
 	]
 	for i in 2:
 		var x=278+454*i
-		text([localize("订单明细"),localize("装袋明细")][i],x,449,23,PAPER,head)
+		text([localize("订单明细"),localize("装袋明细")][i],x,394,23,PAPER,head)
 		for j in 3:
 			var row=groups[i][j]
-			var y=474+j*70
+			var y=415+j*58
 			line(Vector2(x,y),Vector2(x+430,y),LOW,1.)
-			text(row[0],x+2,y+44,19,LIGHT,head)
+			text(row[0],x+2,y+37,19,LIGHT,head)
 			var value="%d %s"%[row[1],order_unit(g,i,row[1])]
 			var w=head.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
-			text(value,x+428-w,y+45,21,HONEY if i==1 and j==0 else PAPER,head)
-	text(localize("生产线按各品种的样袋评分，逐袋计入统计。"),278,728,17,MUTED,null,610)
-	middle(localize("面包屑共装满 %d 罐")%g.jars.filled,1030,713,18,HONEY,head,266)
-	middle(localize("当前这罐")+"  %d%%"%g.jars.fill_percent(),1030,739,17,LIGHT,body,266)
+			text(value,x+428-w,y+38,21,HONEY if i==1 and j==0 else PAPER,head)
+	var earned=s.air_cuts>0
+	pill(Rect2(278,606,588,92),INK,13)
+	ninja_medal(Vector2(326,652),earned)
+	text(localize("面包忍者"),374,644,21,HONEY if earned else MUTED,head,285)
+	text(localize("用武士刀在落地前切完一整条"),374,675,17,LIGHT,body,465)
+	var count="× %d"%s.air_cuts if earned else localize("尚未解锁")
+	middle(count,788,643,19,HONEY if earned else MUTED,head,129)
+	pill(Rect2(878,606,286,92),INK,13)
+	middle(localize("面包屑共装满 %d 罐")%g.jars.filled,1021,644,18,HONEY,head,266)
+	middle(localize("当前这罐")+"  %d%%"%g.jars.fill_percent(),1021,675,17,LIGHT,body,266)
+	text(localize("生产线按各品种的样袋评分，逐袋计入统计。"),278,737,17,MUTED,null,880)
 	if s.partial_history:
 		text(localize("旧存档的满分、退回和取消次数从更新后开始记录。"),278,763,17,MUTED)
 

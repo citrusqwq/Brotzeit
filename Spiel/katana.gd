@@ -9,10 +9,8 @@ var stroke=Vector2.ZERO
 var center=Vector2.ZERO
 var direction=Vector2.RIGHT
 var age=FLASH
-var altitude=0.
-var tilt=0.
-var descent=0.
 var aerial=false
+var air_finish=false
 
 static func model(g):
 	var sword=g.node(g)
@@ -82,36 +80,11 @@ func strike(g,dir):
 	center=point(g,.5)
 	direction=dir
 	age=0.
-	altitude=g.group.position.y-g.PIECE_H
-	tilt=g.group.rotation.z
-	aerial=g.state==g.ENTER and g.phase<.48
+	aerial=g.state==g.ENTER and g.phase<g.DROP_TIME
 	g.ticket.patience=-1
 	g.drawer_open=false
 	g.sfx.play("slash",1.15 if g.cutn else .94,-3,true)
 	g.step_cut()
-	if g.state!=g.BAG:return
-	descent=.13+sqrt(maxf(0.,altitude)/45.) if aerial else .0
-	# Finish in the normal bag state. Keep the sleeve off until touchdown.
-	g.phase=-descent
-	if not aerial:land(g)
-
-func land(g):
-	g.group.position.y=g.PIECE_H
-	g.group.rotation.z=0.
-	g.shell_shadow.scale.z=1.
-
-func advance(g,dt):
-	if g.phase>=0.:
-		land(g)
-		g.sfx.land(g.type_id,g.board_id)
-		if g.reward_sound:g.sfx.play("ding",1.5,-11.,true)
-		return
-	# Brief hang time on impact, then accelerate into the board.
-	var u=clampf((descent+g.phase-.13)/maxf(.001,descent-.13),0.,1.)
-	var h=altitude*(1.-u*u)
-	g.group.position.y=g.PIECE_H+h
-	g.group.rotation.z=tilt*(1.-u)
-	g.shell_shadow.scale.z=1./(1.+h*.52)
 
 func pose(g):
 	var sword=g.tools[g.KATANA]

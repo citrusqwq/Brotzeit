@@ -8,6 +8,7 @@ const TWIN_LEVEL=3
 const RACK_LEVEL=4
 const CUT_SECONDS=[0.,.23,.23,.23,Rack.CUT_TIME]
 const LIFT_SECONDS=.18
+const DROP_TIME=.48
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
 const TOOLS=["锯齿面包刀","木工手锯","面包武士刀","面包毁灭者"]
 const GEAR_COST=[[],[0,150,4500,500],[0,500,500,500]]
@@ -16,6 +17,7 @@ const PULL_START=.32
 const CHAIN_TIME=.34
 var chain_age=0.
 var slash=preload("res://katana.gd").new()
+var medal_time=0.
 var owned_tools=[true,false,false,false]
 var owned_boards=initial_boards()
 var board_id=0
@@ -584,7 +586,7 @@ func restore():
 
 func reset_game():
 	brush.reset()
-	supply=Supply.new();checkpoint=0.0;notice_age=0.0
+	supply=Supply.new();checkpoint=0.0;notice_age=0.0;medal_time=0.
 	supply.started=testmode
 	owned_tools=[true,false,false,false];owned_boards=initial_boards()
 	board_id=0;select_board(0)
@@ -610,7 +612,7 @@ func reset_game():
 func begin(id,slide,resume_mm=0):
 	selection=id
 	slash.age=slash.FLASH
-	slash.descent=0.
+	slash.air_finish=false
 	if katana():thickness=ticket.width
 	stroke_dist=0.0;grain_clock=0.0
 	drawer_open=false;drawer_amount=0.0;peeling=false;picked_tag=-1
@@ -898,8 +900,16 @@ func step_cut(quiet=false):
 		supply.record.slices+=blades+int(cutn==pieces.size()-1)
 	if cutn==pieces.size()-1:
 		if not quiet:jars.unswept+=jars.LOAF
+		var in_flight=can_slash() and state==ENTER and phase<DROP_TIME
+		var remaining=DROP_TIME-phase if in_flight else 0.
+		slash.air_finish=in_flight
+		if in_flight and not quiet:
+			supply.air_cuts+=1
+			if supply.air_cuts==1:medal_time=2.
+		if state==ENTER and not in_flight:set_drop_pose(0.,0.)
 		go_bag()
-		if full_rack():phase=-Rack.SETTLE
+		if in_flight:phase=-remaining
+		elif full_rack():phase=-Rack.SETTLE
 	else:match_ticket_width()
 	if not quiet:save()
 
@@ -1168,7 +1178,7 @@ func set_pieces(dt,snap=false):
 	var lowest=0.0
 	var slide_gap=0.028*t
 	var last_blade=cutn+blade_count()-1
-	var airborne=(state==ENTER and phase<.48) or (state==BAG and phase<0. and slash.descent>0.)
+	var airborne=(state==ENTER and phase<DROP_TIME) or (state==BAG and phase<0. and slash.air_finish)
 	# Open fine seams under the descending knives before the slices tip over.
 	var kerf=.012*smoothstep(.22,Rack.CONTACT,progress) if full_rack() else 0.
 	for i in range(pieces.size()-1,-1,-1):
@@ -1350,11 +1360,9 @@ func advance(dt):
 	if receipt_age==0.0 and dt>0.0:sfx.play("receipt",1.0,-7.0,true)
 	receipt_age+=dt
 	var previous=phase
-	# Stretch only the visible descent, leaving time to aim a midair cut.
+	medal_time=maxf(0.,medal_time-dt)
 	if slash.age<slash.FLASH:slash.age+=dt
-	if state==ENTER and katana() and phase>=.34 and phase<.48:
-		phase+=dt*(.04 if slash.age<.26 else .145)
-	else:phase+=dt
+	phase+=dt
 	if state in [SEAL,MOVE]:stamped+=dt
 	var opening=drawer_open and not brush.held and can_choose() and receipt_age>0.44
 	drawer_amount=move_toward(drawer_amount,1.0 if opening else 0.0,dt*5.4)
@@ -1387,7 +1395,10 @@ func advance(dt):
 			saw(clampf(dest-drag_z,-dt*6.4,dt*6.4)*112)
 			if abs(drag_z-dest)<0.0001:key_target=0
 	elif state==BAG:
-		if previous<0. and slash.descent>0.:slash.advance(self,dt)
+		if previous<0. and slash.air_finish:
+			# The slices finish the original fall before the bag can open.
+			drop_motion(DROP_TIME+previous,DROP_TIME+phase)
+			if phase>=0. and reward_sound:sfx.play("ding",1.5,-11.,true)
 		if robot and phase>=AUTO_PREP:prepare_bag()
 		if bag_ready:
 			bag_age+=dt
@@ -1422,31 +1433,32 @@ func advance(dt):
 			issue_ticket()
 			return
 	elif state==ENTER:
-		if previous<0.15 and phase>=0.15:sfx.fall(type_id)
-		if previous<0.48 and phase>=0.48:sfx.land(type_id,board_id)
-		var h=0.0
-		var tilt=0.0
-		if phase<0.48:
-			var f=phase/0.48
-			h=6.8*(1.0-f*f)
-			tilt=0.095*(1.0-f*f)
-		elif phase<0.71:
-			var f=(phase-0.48)/0.23
-			h=1.32*f*(1.0-f)
-			tilt=-0.045*sin(f*PI)
-		elif phase<0.82:
-			var f=(phase-0.71)/0.11
-			h=0.23*f*(1.0-f)
-			tilt=0.014*sin(f*PI)
-		else:
+		drop_motion(previous,phase)
+		if phase>=.82:
 			state=CUT;phase=0
-		group.position.y=PIECE_H+h
-		group.rotation.z=tilt
-		shell_shadow.scale.z=1.0/(1.0+h*0.52)
 	set_pieces(dt)
 	if ticket.mirrored and state in [SEAL,MOVE] and stamped>.22:
 		mirror_motion()
 	sync_tool(dt)
+
+func set_drop_pose(h,tilt):
+	group.position.y=PIECE_H+h
+	group.rotation.z=tilt
+	shell_shadow.scale.z=1.0/(1.0+h*.52)
+
+func drop_motion(before,elapsed):
+	if before<.15 and elapsed>=.15:sfx.fall(type_id)
+	if before<DROP_TIME and elapsed>=DROP_TIME:sfx.land(type_id,board_id)
+	if elapsed<DROP_TIME:
+		var f=elapsed/DROP_TIME
+		set_drop_pose(6.8*(1.-f*f),.095*(1.-f*f))
+	elif state==BAG or elapsed>=.82:set_drop_pose(0.,0.)
+	elif elapsed<.71:
+		var f=(elapsed-DROP_TIME)/.23
+		set_drop_pose(1.32*f*(1.-f),-.045*sin(f*PI))
+	else:
+		var f=(elapsed-.71)/.11
+		set_drop_pose(.23*f*(1.-f),.014*sin(f*PI))
 
 func can_rest():
 	return supply.status==Supply.ARCHIVED
