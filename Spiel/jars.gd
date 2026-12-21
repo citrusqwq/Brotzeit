@@ -75,6 +75,9 @@ func build(owner):
 	stream.multimesh=pour
 	restore({})
 
+func fill_percent():
+	return floori(100.0*loose.size()/CAPACITY)
+
 func snapshot():
 	return {"unswept":unswept,"filled":filled,"loose":loose,"shelf":shelf}
 

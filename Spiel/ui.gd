@@ -803,7 +803,8 @@ func statistics(g):
 			var w=head.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
 			text(value,x+428-w,y+45,21,HONEY if i==1 and j==0 else PAPER,head)
 	text(localize("生产线按各品种的样袋评分，逐袋计入统计。"),278,728,17,MUTED,null,610)
-	middle(localize("装满的面包屑罐  %d")%g.jars.filled,1030,728,18,HONEY,head,266)
+	middle(localize("面包屑共装满 %d 罐")%g.jars.filled,1030,713,18,HONEY,head,266)
+	middle(localize("当前这罐")+"  %d%%"%g.jars.fill_percent(),1030,739,17,LIGHT,body,266)
 	if s.partial_history:
 		text(localize("旧存档的满分、退回和取消次数从更新后开始记录。"),278,763,17,MUTED)
 
@@ -1131,7 +1132,6 @@ func taproom(g):
 	button(Rect2(1100,814,290,62),localize("回工作台    H"),"menu",0,0,21)
 
 func closing_credits(g):
-	var s=g.supply
 	var t=smoothstep(.04,.65,g.intro_time)
 	draw_rect(Rect2(0,0,1440,900),Color(.02,.05,.09,.76*t))
 	if t<=0.:return
@@ -1148,35 +1148,76 @@ func closing_credits(g):
 	text(localize("谢谢你来我们家上班。"),96,694,23,HONEY,head,584)
 	button(Rect2(96,748,426,68),localize("继续营业  ·  无尽模式"),"accept",0,1,22)
 	draw_set_transform(Vector2.ZERO,0)
-	# The last slip is a shift report, not another order.
-	var x=828
-	var y=89-48*(1.-t)
+	closing_receipt(g,790,48-40*(1.-t))
+
+func closing_receipt(g,x,y):
+	var s=g.supply
 	var ink=Color("4c3223")
 	var red=Color("a34126")
+	var rule=Color("b49b7f")
+	pill(Rect2(x,y,560,794),COUNTER_SLIP,4,true)
+	for j in 35:
+		var px=x+j*16
+		draw_colored_polygon(PackedVector2Array([Vector2(px,y+792),Vector2(px+8,y+802),Vector2(px+16,y+792)]),COUNTER_SLIP)
+	middle("Brotzeit",x+280,y+58,42,ink,logo)
+	middle(localize("下班小票"),x+280,y+92,20,red,head)
+	for h in [114,250,522,654]:
+		draw_dashed_line(Vector2(x+36,y+h),Vector2(x+524,y+h),rule,1.5,6)
+	line(Vector2(x+280,y+135),Vector2(x+280,y+229),rule,1)
+	var orders=localize("前台 %d 单  ·  供货 %d 单")%[s.retail_orders,s.batches]
+	var perfect=localize("满分 %d 袋")%s.perfect_bags
+	if s.partial_history:perfect+=" *"
+	var totals=[["完成订单",s.completed_orders(),orders],["已交付袋数",s.shipped,perfect]]
+	for i in 2:
+		var cx=x+156+248*i
+		middle(localize(totals[i][0]),cx,y+149,19,ink,head)
+		middle(str(totals[i][1]),cx,y+196,43,red,small,220)
+		middle(totals[i][2],cx,y+227,17,ink,body,225)
+
 	var count=0
 	for n in g.found:count+=n
-	pill(Rect2(x,y,523,702),COUNTER_SLIP,4,true)
-	for j in 35:
-		var px=x+j*14.94
-		draw_colored_polygon(PackedVector2Array([Vector2(px,y+700),Vector2(px+7.5,y+710),Vector2(px+15,y+700)]),COUNTER_SLIP)
-	middle("Brotzeit",x+261,y+77,44,ink,logo)
-	middle(localize("下班小票"),x+261,y+119,21,red,head)
-	var rows=[["完成订单",s.completed_orders()],["已交付袋数",s.shipped],["切出的面包片",s.record.slices],
-		["累计设备金收入",g.euros(s.record.income)],["切过的奇怪东西",count],["扫走的金屑",s.record.gold]]
-	for i in 2:
-		var h=y+150+i*340
-		draw_dashed_line(Vector2(x+34,h),Vector2(x+489,h),Color("a18871"),1.5,6)
+	var rows=[["切出的面包片",s.record.slices,s.record.partial],
+		["切过的奇怪东西",count,false],["扫走的金屑",s.record.gold,s.record.partial],
+		["退回重做",s.returned_bags,s.partial_history],["超时取消",s.cancelled_orders,s.partial_history],
+		["累计设备金收入",g.euros(s.record.income),s.record.partial]]
 	for i in rows.size():
-		var h=y+202+i*51
-		var label=localize(rows[i][0])
-		if s.record.partial and i in [2,3,5]:label+=" *"
-		text(label,x+40,h,21,ink,body,256)
+		var h=y+287+i*42
+		var label=localize(rows[i][0])+(" *" if rows[i][2] else "")
+		text(label,x+40,h,20,ink,body,286)
 		var value=str(rows[i][1])
-		var sz=fitted(value,small,22,176)
-		text(value,x+481-small.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x,h,sz,ink,small)
-	if s.record.partial:middle(localize("* 从本次更新开始记录"),x+261,y+525,16,ink,body,442)
-	draw_set_transform(Vector2(x+261,y+599),-.068)
+		var sz=fitted(value,small,22,182)
+		text(value,x+520-small.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x,h,sz,ink,small)
+
+	crumb_report(g.jars,x+40,y+538,ink,red)
+	draw_set_transform(Vector2(x+280,y+711),-.068)
 	draw_rect(Rect2(-117,-35,234,70),red,false,3)
 	draw_rect(Rect2(-111,-29,222,58),red,false,1)
 	middle(localize("准 予 下 班"),0,9,25,red,head,202)
 	draw_set_transform(Vector2.ZERO,0)
+	if s.record.partial or s.partial_history:
+		middle(localize("* 从本次更新开始记录"),x+280,y+778,16,ink,body,460)
+
+func crumb_report(jars,x,y,ink,red):
+	# A printed version of the red-lidded jar on the workbench.
+	pill(Rect2(x+12,y+11,48,20),ink,4)
+	pill(Rect2(x+15,y+14,42,20),COUNTER_SLIP,3)
+	pill(Rect2(x+3,y+22,66,73),ink,12)
+	pill(Rect2(x+6,y+25,60,67),COUNTER_SLIP,9)
+	pill(Rect2(x+9,y+33,54,56),Color("e9ac52"),7)
+	for i in 27:
+		draw_circle(Vector2(x+14+(19*i)%45,y+38+(13*i)%47),1.6,Color("be752c"))
+	pill(Rect2(x+7,y+6,58,14),red,4)
+	line(Vector2(x+10,y+10),Vector2(x+62,y+10),Color("f7c77f"))
+	draw_circle(Vector2(x+36,y+60),19,COUNTER_SLIP,true,-1,true)
+	ear(Vector2(x+37,y+62),.82,ink)
+	# Count all sealed jars, including those no longer on the shelf.
+	text(localize("面包屑共装满 %d 罐")%jars.filled,x+96,y+34,25,ink,head,382)
+	text(localize("当前这罐"),x+96,y+69,18,ink,body)
+	var percent="%d%%"%jars.fill_percent()
+	text(percent,x+480-small.get_string_size(percent,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x,y+69,20,red,small)
+	var progress=float(jars.loose.size())/jars.CAPACITY
+	for i in 10:
+		var r=Rect2(x+96+i*39,y+81,33,8)
+		pill(r,Color("e4d3b2"),2)
+		r.size.x*=clampf(progress*10-i,0.,1.)
+		if r.size.x>0:pill(r,red,2)

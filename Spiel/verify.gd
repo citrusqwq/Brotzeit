@@ -982,6 +982,9 @@ func supply_scene_test():
 	assert(g.money>balance and g.supply.shipped>before_sales and g.supply.shipped<=before_sales+3)
 	balance=g.money
 	var delivered=g.supply.shipped
+	# Keep more full jars than the three on display, plus an unfinished one.
+	g.jars.restore({})
+	g.jars.collect(2,4*g.jars.CAPACITY+3*g.jars.LOAF)
 	g.produce(1100)
 	assert(not g.menu and g.supply.ready.size()==1 and g.supply.shipped==delivered and g.money==balance)
 	g.open_menu(g.WAREHOUSE)
@@ -1035,6 +1038,7 @@ func supply_scene_test():
 		assert(g.supply.status==g.Supply.CREDITS and g.pub_drinks==1)
 	assert(g.supply.record.income==earned and g.supply.record.slices==slices)
 	assert(is_equal_approx(g.inbox.counter_in,timer))
+	assert(g.jars.filled==4 and g.jars.shelf.size()==3 and g.jars.fill_percent()==30)
 	await shot("credits")
 	if full:g.accept_letter()
 	else:click_control("accept")
@@ -1042,6 +1046,7 @@ func supply_scene_test():
 		reload_progress()
 		g.show_pending()
 	assert(not g.menu and g.can_rest() and g.supply.status==g.Supply.ARCHIVED and g.inbox.freight_in>0)
+	assert(g.jars.filled==4 and g.jars.fill_percent()==30)
 	await shot("endless")
 	g.open_menu(g.PUB)
 	assert(g.menu==g.PUB and g.pub.stage==g.pub.EMPTY)
@@ -1356,6 +1361,10 @@ func jar_test():
 	await shot("jar-cap")
 	run(.9)
 	assert(g.jars.jars[1].root.visible and not g.jars.jars[0].food.visible)
+	g.jars.collect(1,g.jars.CAPACITY-1)
+	assert(g.jars.fill_percent()==99)
+	g.jars.collect(1,1)
+	assert(g.jars.fill_percent()==0 and g.jars.filled==2)
 	g.reset_game()
 	print("JAR PASS: ten loaves at 8 and 18 mm by hand and all four machines, one full jar")
 
