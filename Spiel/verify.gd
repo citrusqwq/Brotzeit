@@ -131,7 +131,7 @@ func economy_test():
 					seen[t.item-4]+=1
 					special=issued+source.randi_range(2,4)
 				if not t.complete():t.prepare_next()
-		assert(flow.retail_orders==50 and flow.shipped>=50)
+		assert(flow.retail_orders==35 and flow.shipped>=35)
 		earnings.append(wallet)
 	for waits in upgrade_wait:
 		waits.sort()
@@ -140,7 +140,7 @@ func economy_test():
 	until_cutter.sort()
 	earnings.sort()
 	assert(until_cutter.size()==100 and until_cutter[-1]<=20)
-	print("ECONOMY PASS: first cutter at ",until_cutter[0],"-",until_cutter[-1]," bags (median ",until_cutter[50],"); median after 50 retail orders ",g.euros(earnings[50]))
+	print("ECONOMY PASS: first cutter at ",until_cutter[0],"-",until_cutter[-1]," bags (median ",until_cutter[50],"); median after 35 retail orders ",g.euros(earnings[50]))
 
 # Run from the actual standalone preview, including its intentionally empty history.
 func preview_line(scene):
@@ -273,7 +273,7 @@ func production_test():
 	var t=g.Ticket.new()
 	var count=0
 	var doubles=0
-	while flow.retail_orders<50:
+	while flow.retail_orders<35:
 		assert(flow.order_size(g.rng)==0)
 		var size=flow.retail_size(count,10000,g.rng)
 		t.issue(count,10000,g.Ticket.discoveries(),g.rng,size,false,count%2==0)
@@ -288,7 +288,7 @@ func production_test():
 				t.prepare_next()
 		count+=1
 	var retail_bags=flow.shipped
-	assert(doubles>0 and retail_bags>50 and count==50 and flow.order_size(g.rng)==5)
+	assert(doubles>0 and retail_bags>35 and count==35 and flow.order_size(g.rng)==5)
 	assert(flow.freight==0 and flow.rate()==0)
 	t.issue(count,900,g.Ticket.discoveries(),g.rng,5,true)
 	t.grade(t.item,[t.width+1],t.item,true,false,0)
@@ -301,10 +301,10 @@ func production_test():
 		if i<4:
 			assert(paid==0 and flow.shipped==retail_bags and not flow.batches)
 			t.prepare_next()
-		else:assert(paid==0 and flow.ready.size()==1 and flow.completed_orders()==50)
+		else:assert(paid==0 and flow.ready.size()==1 and flow.completed_orders()==35)
 	assert(flow.returned_bags==1 and flow.perfect_bags==retail_bags+5)
 	assert(flow.dispatch(t.number).value==t.value and flow.shipped==retail_bags+5)
-	assert(flow.dispatch(t.number).is_empty() and flow.completed_orders()==51)
+	assert(flow.dispatch(t.number).is_empty() and flow.completed_orders()==36)
 	var perfect=flow.perfect_bags
 	flow.bulk_intro=true
 	flow.level=1
@@ -324,12 +324,12 @@ func production_test():
 	assert(flow.advance(8.5).size()==1 and flow.ready.size()==1)
 	assert(flow.advance(7.5).size()==1 and flow.ready.size()==2)
 	assert(flow.perfect_bags==perfect and flow.shipped==retail_bags+5)
-	assert(flow.waiting_bags(t,[])==20 and flow.completed_orders()==51)
+	assert(flow.waiting_bags(t,[])==20 and flow.completed_orders()==36)
 	assert(flow.dispatch(t.number).qty==10 and flow.rack_info(null).count==10)
 	assert(flow.dispatch(first.id).qty==10 and flow.shipped==retail_bags+25)
 	assert(flow.rack_info(null).count==0)
 	assert(flow.advance(50).is_empty() and flow.credit==0)
-	assert(flow.batches==3 and flow.retail_orders==50)
+	assert(flow.batches==3 and flow.retail_orders==35)
 	flow.shipped=2000
 	# Large lifetime volume alone must never raise the order size.
 	var ceiling=0
@@ -351,8 +351,8 @@ func production_test():
 	for key in ["perfect_bags","returned_bags","cancelled_orders","partial_history","ready"]:
 		legacy.erase(key)
 	var migrated=g.Supply.new()
-	migrated.restore(legacy,80)
-	assert(migrated.retail_orders==50 and migrated.batches==29)
+	migrated.restore(legacy,65)
+	assert(migrated.retail_orders==35 and migrated.batches==29)
 	assert(migrated.partial_history and migrated.ready.is_empty())
 	assert(flow.advance(10).size()==1 and flow.batches==29 and not flow.invitation_ready())
 	assert(flow.dispatch(t.number).qty==80 and flow.batches==30)
@@ -368,7 +368,7 @@ func production_test():
 	flow.advance(3.75)
 	var resumed=g.Supply.new()
 	resumed.restore(flow.store().duplicate(true),0)
-	assert(resumed.contract.done==31 and resumed.shipped==before_contract and resumed.retail_orders==50)
+	assert(resumed.contract.done==31 and resumed.shipped==before_contract and resumed.retail_orders==35)
 	resumed.level=4
 	assert(resumed.advance(130).size()==1 and resumed.shipped==before_contract)
 	var saved=resumed.store().duplicate(true)
@@ -380,7 +380,7 @@ func production_test():
 	assert(resumed.advance(130).is_empty())
 	resumed.status=g.Supply.ARCHIVED
 	assert(resumed.order_size(g.rng) in resumed.LOTS.back())
-	print("PRODUCTION PASS: 50 retail orders, five lot ranges, 30 closed batches + max line, migration, 1000 contract")
+	print("PRODUCTION PASS: 35 retail orders, five lot ranges, 30 closed batches + max line, migration, 1000 contract")
 
 func sample_order(mistake=false):
 	if g.ticket.needs_choice():g.choose(g.ticket.item)
@@ -415,8 +415,8 @@ func check_sip_view():
 func taproom_test():
 	g.reset_game()
 	g.supply.shipped=46
-	g.orders=37
-	g.supply.retail_orders=37
+	g.orders=30
+	g.supply.retail_orders=30
 	g.next_odd=9999
 	g.ticket=g.Ticket.new()
 	g.wait_for_item()
@@ -592,8 +592,8 @@ func arrivals_test():
 	g.tick_orders(.1)
 	assert(g.waiting and g.waiting.special())
 	g.reset_game()
-	g.orders=48
-	g.supply.retail_orders=48
+	g.orders=28
+	g.supply.retail_orders=28
 	g.supply.shipped=62
 	g.next_odd=9999
 	g.ticket=g.new_ticket(false,3)
@@ -719,8 +719,8 @@ func supply_scene_test():
 	assert(g.money==g.ticket.value and g.orders==15 and g.supply.shipped==16)
 	assert(g.supply.completed_orders()==15 and g.supply.waiting_bags(g.ticket,g.inbox.pending)==0)
 	run(3.6)
-	g.orders=49
-	g.supply.retail_orders=49
+	g.orders=34
+	g.supply.retail_orders=34
 	g.supply.shipped=66
 	g.money=3499
 	g.inbox.pending.clear()
@@ -729,13 +729,13 @@ func supply_scene_test():
 	g.wait_for_item()
 	sample_order()
 	run(2.6)
-	assert(g.supply.retail_orders==49 and not g.supply.bulk_intro)
+	assert(g.supply.retail_orders==34 and not g.supply.bulk_intro)
 	if full:reload_progress()
-	await shot("order-50")
+	await shot("order-35")
 	sample_order()
 	run(3.7)
 	assert(g.menu==g.BRIEF and g.supply.shipped==68 and g.ticket.qty==5 and not g.waiting)
-	assert(g.supply.retail_orders==50 and g.supply.bulk_intro)
+	assert(g.supply.retail_orders==35 and g.supply.bulk_intro)
 	await shot("first-bulk")
 	g.accept_letter()
 	g.inbox.counter_in=8.0
@@ -756,7 +756,7 @@ func supply_scene_test():
 		assert(g.supply.jobs.is_empty())
 		run(3.7)
 		if i==0:
-			assert(g.orders==50 and g.money==balance and g.supply.shipped==68 and not g.supply.batches)
+			assert(g.orders==35 and g.money==balance and g.supply.shipped==68 and not g.supply.batches)
 			if full:g.swap_tickets()
 			else:
 				await shot("one-of-five")
@@ -771,7 +771,7 @@ func supply_scene_test():
 			g.open_menu(g.WAREHOUSE)
 			await shot("manual")
 			g.open_menu(0)
-	assert(g.menu==0 and g.supply.shipped==68 and g.supply.completed_orders()==50)
+	assert(g.menu==0 and g.supply.shipped==68 and g.supply.completed_orders()==35)
 	assert(g.supply.ready.size()==1 and g.supply.waiting_bags(g.ticket,g.inbox.pending)==5)
 	g.dispatch_order(receipt)
 	assert(g.money==balance and g.supply.ready.size()==1)
@@ -786,7 +786,7 @@ func supply_scene_test():
 	await shot("dispatch-first")
 	collect_batch()
 	run(2.1)
-	assert(g.supply.shipped==73 and g.supply.freight==5 and g.supply.completed_orders()==51)
+	assert(g.supply.shipped==73 and g.supply.freight==5 and g.supply.completed_orders()==36)
 	assert(g.money==balance+g.supply.last.value)
 	await shot("warehouse")
 	var saved=g.money
@@ -825,7 +825,7 @@ func supply_scene_test():
 	var expected=g.ticket.value
 	balance=g.money
 	assert(g.supply.active().done==2 and g.money==balance)
-	assert(g.supply.completed_orders()==51 and g.supply.waiting_bags(g.ticket,g.inbox.pending)==2)
+	assert(g.supply.completed_orders()==36 and g.supply.waiting_bags(g.ticket,g.inbox.pending)==2)
 	g.open_menu(1)
 	run(5)
 	assert(g.supply.active().done==2)
@@ -982,13 +982,12 @@ func drag_brush(x,z):
 func special_tool_test():
 	g.reset_game()
 	g.sfx.muted=true
-	g.money=2000
-	g.open_menu(3)
-	g.ui.category=1
+	g.money=1300
+	g.open_menu(g.GEAR)
 	await shot("tool-shop")
 	if full:g.get_gear(1,g.ACCORDION)
-	else:click(Vector2(607,714))
-	assert(g.tool==g.ACCORDION and g.money==1200)
+	else:click(Vector2(832,459))
+	assert(g.tool==g.ACCORDION and g.money==500)
 	g.open_menu(0)
 	g.supply.shipped=16
 	g.ticket=g.new_ticket(false,1)
@@ -1026,16 +1025,16 @@ func special_tool_test():
 	run(.8)
 	g.pick_tag(1)
 	g.drop_tag(g.tag_center())
-	assert(g.ticket.marks.count(true)==4 and g.money==1260)
-	g.open_menu(3)
+	assert(g.ticket.marks.count(true)==4 and g.money==560)
+	g.open_menu(g.GEAR)
 	await shot("accordion-owned")
 	if full:g.get_gear(1,g.CHAINSAW)
-	else:click(Vector2(1059,714))
+	else:click(Vector2(1057,459))
 	assert(g.money==60 and g.tool==g.CHAINSAW)
 	g.open_menu(0)
 	g.clear_loaf()
 	g.clear_crumbs()
-	g.money+=800
+	g.money+=500
 	g.get_gear(2,g.GOLD_BOARD)
 	g.ticket=g.new_ticket(false,1)
 	g.ticket.item=0
@@ -1090,12 +1089,11 @@ func special_tool_test():
 func christmas_test():
 	g.reset_game()
 	g.sfx.muted=true
-	g.money=1000
-	g.open_menu(3)
-	g.ui.category=2
+	g.money=500
+	g.open_menu(g.GEAR)
 	await shot("christmas-shop")
 	if full:g.get_gear(2,g.CHRISTMAS)
-	else:click(Vector2(1059,715))
+	else:click(Vector2(1057,753))
 	assert(g.money==0 and g.board_id==g.CHRISTMAS and g.garland.visible)
 	g.open_menu(0)
 	var rng=RandomNumberGenerator.new()
@@ -1166,16 +1164,15 @@ func fifth_order():
 func gold_test():
 	fifth_order()
 	g.sfx.muted=true
-	g.money=800
-	g.open_menu(3)
-	g.ui.category=2
+	g.money=500
+	g.open_menu(g.GEAR)
 	await shot("gold-shop")
 	if full:g.get_gear(2,g.GOLD_BOARD)
-	else:click(Vector2(1050,463))
+	else:click(Vector2(607,753))
 	assert(g.money==0 and g.board_id==g.GOLD_BOARD and g.boards[g.GOLD_BOARD].visible)
 	g.open_menu(0)
 	g.inbox.counter_in=100.
-	g.levels=[0,0,4,1,2]
+	g.levels=[0,0,3,1,1]
 	g.motor=true
 	g.robot=true
 	g.labeling=true
@@ -1220,16 +1217,16 @@ func gold_test():
 	assert(g.board_id==0 and g.money==before)
 	g.spawn_crumbs(40,2.,.22)
 	g.crumbs.sweep(Vector2(-1,0),Vector2(6,0))
-	assert(g.money==before+1 and g.gold_remainder==19 and g.crumbs.gold_counts.is_empty())
+	assert(g.money==before+3 and g.gold_remainder==9 and g.crumbs.gold_counts.is_empty())
 	assert(g.supply.record.gold>=39 and g.supply.record.income>=1)
 	if full:
 		g.save()
 		reload_progress()
 	g.crumbs.sweep(Vector2(-1,0),Vector2(6,0))
-	assert(g.money==before+1 and g.gold_remainder==19)
+	assert(g.money==before+3 and g.gold_remainder==9)
 	g.crumbs.settle(Vector3.ZERO,.02,g.GOLD_FLAKE)
 	g.crumbs.sweep(Vector2(-1,0),Vector2(6,0))
-	assert(g.money==before+2 and g.gold_remainder==0)
+	assert(g.money==before+4 and g.gold_remainder==0)
 	g.reset_game()
 	assert(g.money==0 and g.crumbs.gold_counts.is_empty() and not g.owned_boards[g.GOLD_BOARD])
 	print("GOLD PASS: ",total," flakes, ",swept," swept, value conserved on merge, switch and reload")
@@ -1352,13 +1349,13 @@ func reel_test():
 func slicer_test():
 	g.reset_game()
 	g.sfx.muted=true
-	g.money=2150
+	g.money=2500
 	g.buy(2)
 	g.change_width(2)
 	run(2.)
 	assert(g.thickness==14 and g.pieces[0].b==14 and not g.auto_width())
 	g.start_motor()
-	run(.4)
+	run(.20)
 	assert(g.cutn==0)
 	run(.05)
 	assert(g.cutn==1)
@@ -1374,16 +1371,16 @@ func slicer_test():
 	g.toggle(2)
 	assert(g.thickness==12 and g.pieces[1].b==26)
 	g.start_motor()
-	run(.45)
+	run(.25)
 	assert(g.cutn==2)
 	g.buy(2)
 	assert(g.money==0 and g.auto_width() and g.levels[2]==3)
 	run(.3)
 	g.start_motor()
 	run(.25)
-	assert(g.cutn==3)
+	assert(g.cutn==4)
 	g.reset_game()
-	g.money=1150
+	g.money=1300
 	g.buy(2)
 	g.change_width(4)
 	run(2.)
@@ -1395,7 +1392,7 @@ func slicer_test():
 	run(.35)
 	assert(g.pieces[0].b==16 and g.pieces[1].b==28 and g.thickness==12)
 	g.reset_game()
-	g.money=1150
+	g.money=1300
 	g.buy(2)
 	g.buy(2)
 	g.supply.shipped=16
@@ -1433,17 +1430,16 @@ func slicer_test():
 func mirror_test():
 	g.reset_game()
 	g.sfx.muted=true
-	g.money=1200
+	g.money=500
 	if full:
 		g.owned_boards.pop_back()
 		g.save()
 		reload_progress()
 		assert(g.owned_boards.size()==g.BOARDS.size() and not g.owned_boards[g.MIRROR])
-	g.open_menu(3)
-	g.ui.category=2
+	g.open_menu(g.GEAR)
 	await shot("mirror-shop")
 	if full:g.get_gear(2,g.MIRROR)
-	else:click(Vector2(610,738))
+	else:click(Vector2(832,753))
 	assert(g.money==0 and g.board_id==g.MIRROR and g.boards[g.MIRROR].visible)
 	g.open_menu(0)
 	g.supply.shipped=16
@@ -1509,16 +1505,16 @@ func mirror_test():
 func rack_test():
 	g.reset_game()
 	g.sfx.muted=true
-	g.money=2999
-	g.levels[2]=4
+	g.money=2499
+	g.levels[2]=3
 	g.buy(2)
-	assert(g.price(2)==3000 and g.levels[2]==4 and g.money==2999)
+	assert(g.price(2)==2500 and g.levels[2]==3 and g.money==2499)
 	g.money+=1
 	g.open_menu(2)
 	await shot("rack-price")
 	if full:g.buy(2)
 	else:click(Vector2(1024,441))
-	assert(g.money==0 and g.price(2)<0 and g.levels[2]==5)
+	assert(g.money==0 and g.price(2)<0 and g.levels[2]==4)
 	g.notes=[]
 	await shot("rack-shop")
 	g.open_menu(0)
@@ -1529,7 +1525,7 @@ func rack_test():
 		var id=spec[0]
 		var width=spec[1]
 		if id==g.STOLLEN:
-			g.money+=1000
+			g.money+=500
 			g.get_gear(2,g.CHRISTMAS)
 		g.ticket=g.new_ticket(false,1)
 		g.ticket.item=id
@@ -1584,14 +1580,14 @@ func rack_test():
 func twin_test():
 	g.reset_game()
 	g.sfx.muted=true
-	g.money=3649
-	for i in 4:g.buy(2)
-	assert(g.levels[2]==3 and g.price(2)==1500 and g.money==1499)
+	g.money=2499
+	for i in 3:g.buy(2)
+	assert(g.levels[2]==2 and g.price(2)==1200 and g.money==1199)
 	g.money+=1
 	g.open_menu(2)
 	await shot("twin-price")
 	g.buy(2)
-	assert(g.levels[2]==4 and g.money==0 and g.price(2)==3000)
+	assert(g.levels[2]==3 and g.money==0 and g.price(2)==2500)
 	g.open_menu(0)
 	g.supply.shipped=16
 	g.ticket=g.new_ticket(false,1)
@@ -1635,7 +1631,7 @@ func twin_test():
 	g.drop_tag(g.tag_center())
 	assert(g.ticket.marks.count(true)==4 and g.orders==1)
 	g.reset_game()
-	g.levels[2]=4
+	g.levels[2]=3
 	g.motor=true
 	g.ticket.width=8
 	g.ticket.lines[0].width=8
@@ -1646,7 +1642,7 @@ func twin_test():
 	run(4.4)
 	assert(g.cutn==21 and g.state==g.BAG)
 	g.reset_game()
-	g.levels[2]=4
+	g.levels[2]=3
 	g.motor=true
 	run(2.)
 	g.start_motor()
@@ -1658,15 +1654,16 @@ func twin_test():
 func label_machine_test():
 	g.reset_game()
 	g.sfx.muted=true
-	g.money=1200
+	g.money=499
 	g.buy(4)
-	assert(g.money==600 and g.labeling and not g.auto_label())
+	assert(g.money==499 and not g.labeling and not g.auto_label())
+	g.money+=1
 	run(2.)
 	while g.state==g.CUT:g.step_cut(true)
 	g.prepare_bag()
 	g.pull(500)
 	run(1.2)
-	assert(g.state==g.LABEL and g.price(4)==600)
+	assert(g.state==g.LABEL and g.price(4)==500)
 	g.open_menu(2)
 	await shot("upgrade-label")
 	g.buy(4)
@@ -1689,7 +1686,7 @@ func label_machine_test():
 	g.reset_game()
 	g.buy(4)
 	assert(not g.auto_label() and g.levels[4]==0)
-	print("LABEL MACHINE PASS: manual choice, purchase, pause, auto select, one payout, reset")
+	print("LABEL MACHINE PASS: single purchase, pause, auto select, one payout, reset")
 
 func pastry_test():
 	assert(g.Ticket.discoveries([2,4,1])==[2,4,1,0,0])
@@ -1723,8 +1720,7 @@ func pastry_test():
 		assert(g.state==g.LABEL and g.ui.tag_at(label_at(id))==id)
 		await shot("cake%d-label"%id)
 		if id==g.STOLLEN:
-			g.money=1200
-			g.buy(4)
+			g.money=500
 			g.buy(4)
 			run(.54)
 		else:
@@ -1857,14 +1853,14 @@ func bag_test():
 	mouse(grip+Vector2(111,0),false)
 	run(.15)
 	assert(g.state==g.BAG and absf(g.drawn-111./480.)<.001)
-	g.money=600
+	g.money=500
 	g.buy(3)
 	run(.11)
 	assert(g.robot and not g.needs_bag() and g.drawn>.3)
 	run(1.)
 	assert(g.state==g.LABEL)
 	g.reset_game()
-	g.money=600
+	g.money=500
 	g.buy(3)
 	run(2.)
 	while g.state==g.CUT:g.step_cut(true)
@@ -1926,6 +1922,30 @@ func home_test():
 	g.open_menu(0)
 	assert(g.state==g.CUT and g.serial==1)
 	print("HOME PASS: frozen time, language, cancel, first brief, workbench and pause")
+
+func equipment_migration_test():
+	assert(g.PRICES.slice(2)==[[800,500,1200,2500],[500],[500]])
+	assert(g.GEAR_COST[1][3]==500 and g.GEAR_COST[2]==[0,500,500,500])
+	g.save()
+	var data=ConfigFile.new()
+	assert(data.load(g.savefile)==OK)
+	data.erase_section_key("bakery","equipment_version")
+	data.set_value("bakery","gold_remainder",19)
+	for old_level in 6:
+		var shop=data.get_value("bakery","shop")
+		shop[2]=[0,0,old_level,1,mini(2,old_level)]
+		shop[3]=old_level>0
+		shop[5]=old_level>0
+		data.set_value("bakery","shop",shop)
+		assert(data.save(g.savefile)==OK)
+		for load_index in 2:
+			reload_progress()
+			assert(g.levels[2]==[0,1,2,2,3,4][old_level])
+			assert(g.levels[4]==mini(old_level,1) and g.auto_label()==(old_level>0))
+			assert(g.money==1 and g.gold_remainder==9 and g.supply.record.income==1)
+			g.save()
+	g.reset_game()
+	print("MIGRATION PASS: all old slicers, merged labeler and one-time gold conversion")
 
 func start(scene):
 	g=scene
@@ -2139,10 +2159,8 @@ func start(scene):
 		if index==4:
 			g.open_menu(2)
 			await shot("early")
-			g.open_menu(3)
-			g.ui.category=1
+			g.open_menu(g.GEAR)
 			await shot("first-saw")
-			g.ui.category=0
 			g.open_menu(0)
 			g.get_gear(1,1)
 			assert(g.tool==1 and g.levels[0]==0 and g.money==28)
@@ -2263,7 +2281,7 @@ func start(scene):
 		assert(g.state==g.BAG and g.money==balance)
 		g.prepare_bag()
 		g.pull(500)
-		run(1)
+		run(.65)
 		assert(g.state==g.LABEL)
 		if g.ticket.special():
 			assert(g.ticket.labels==[g.ticket.item] and g.ticket.item not in g.dispenser.stock)
@@ -2272,7 +2290,8 @@ func start(scene):
 				hover_at(p)
 				assert(g.dispenser.hovered==-1 and g.ui.tag_at(p)==-1)
 		else:
-			for id in g.ticket.labels:assert(g.ui.tag_at(g.dispenser.source(id))==id)
+			for id in g.ticket.labels:
+				assert(g.ui.tag_at(g.dispenser.source(id))==(-1 if g.auto_label() else id))
 		if index==9:assert(g.dispenser.stock==[0,1,2])
 		if index==11:assert(g.dispenser.stock==[0,1,2] and g.ticket.special())
 		if index==9 or index==11:await shot("labels%d"%index)
@@ -2289,10 +2308,12 @@ func start(scene):
 			g.toggle(4)
 			assert(g.dispenser.status.emission_enabled)
 			await shot("labeller")
-			run(2.25)
-			assert(g.state==g.LABEL)
-		mouse(label_at(choice),true)
-		mouse(g.tag_center()+Vector2(74 if index==8 else 0,0),false)
+		if index>=13:
+			assert(g.auto_label())
+			run(.54)
+		else:
+			mouse(label_at(choice),true)
+			mouse(g.tag_center()+Vector2(74 if index==8 else 0,0),false)
 		assert(g.state==g.SEAL and g.ticket.marks==[true,true,index!=9,index!=8])
 		run(1)
 		if index in [8,9,11]:await shot("result%d"%index)
@@ -2307,7 +2328,7 @@ func start(scene):
 	g.open_menu(2)
 	await shot("shop")
 	if full:g.open_menu(g.STATS)
-	else:click(Vector2(646,150))
+	else:click(Vector2(778,150))
 	assert(g.menu==g.STATS and g.supply.completed_orders()==14)
 	await shot("statistics")
 	if full:
@@ -2318,23 +2339,21 @@ func start(scene):
 	else:
 		click(Vector2(497,150))
 		await shot("collection")
-		click(Vector2(720,236))
+		click(Vector2(633,150))
 		await shot("blades")
-		click(Vector2(1058,463))
+		click(Vector2(607,459))
 		assert(g.tool==1 and not g.motor)
 		await shot("equipped")
-		click(Vector2(1014,236))
-		await shot("boards")
-		click(Vector2(1050,463))
+		click(Vector2(607,753))
 		await shot("gold-equipped")
 		assert(g.board_id==1)
-		click(Vector2(610,713))
-	assert(g.tool==1 and g.board_id==2 and g.money==1995)
+		click(Vector2(832,753))
+	assert(g.tool==1 and g.board_id==2 and g.money==2995)
 	g.get_gear(2,0)
 	g.get_gear(2,2)
 	g.get_gear(1,0)
 	g.get_gear(1,1)
-	assert(g.money==1995 and g.board_id==2 and g.tool==1)
+	assert(g.money==2995 and g.board_id==2 and g.tool==1)
 	g.open_menu(1)
 	await shot("pause")
 	if full:g.reward_sound=false
@@ -2345,7 +2364,7 @@ func start(scene):
 	if full:
 		g.tool=0;g.board_id=0;g.reward_sound=true;g.money=0
 		reload_progress()
-		assert(g.board_id==2 and g.tool==1 and not g.reward_sound and g.money==1995)
+		assert(g.board_id==2 and g.tool==1 and not g.reward_sound and g.money==2995)
 		assert(g.owned_boards==[true,true,true,false] and g.owned_tools==[true,true,false,false])
 	if g.ticket.needs_choice():g.choose(0)
 	run(2.1)
@@ -2416,14 +2435,15 @@ func start(scene):
 	var before_print=g.sfx.idx
 	run(0.55)
 	assert(g.sfx.idx==before_print)
-	g.money=1149
+	g.money=1299
 	g.buy(2)
 	g.buy(2)
 	assert(g.levels[2]==1 and g.money==499)
 	g.money+=1
 	g.buy(2)
-	assert(g.levels[2]==2 and g.money==0 and g.price(2)==1000)
+	assert(g.levels[2]==2 and g.money==0 and g.price(2)==1200)
 	g.reset_game()
+	if full:equipment_migration_test()
 	await bag_test()
 	await check_seeds()
 	await arrivals_test()

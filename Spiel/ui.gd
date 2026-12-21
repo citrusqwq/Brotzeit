@@ -17,7 +17,6 @@ const ORANGE=Color("ff9c40")
 const SHADOW=Color("070d1677")
 const LOW=Color("344454")
 const PANEL=Color("192836")
-var category=0
 var trays=[]
 var blades=[]
 var boards=[]
@@ -458,8 +457,8 @@ func motion_track(g):
 func footer(g):
 	draw_texture_rect(botfade,Rect2(0,696,1440,204),false)
 	var toolname=localize("自动切片机  Lv.%d")%g.levels[2] if g.motor else localize(g.TOOLS[g.tool])
-	if g.full_rack():toolname=localize("排刀切片机  Lv.5")
-	elif g.twin_motor():toolname=localize("双刀切片机  Lv.4")
+	if g.full_rack():toolname=localize("排刀切片机  Lv.4")
+	elif g.twin_motor():toolname=localize("双刀切片机  Lv.3")
 	text(toolname,48,787,22,PAPER,head,177)
 	if g.levels[2] and g.state in [g.ORDER,g.CUT,g.ENTER]:
 		button(Rect2(46,702,178,42),localize("换回手切    R") if g.motor else localize("换切片机    R"),"toggle",2,4,17)
@@ -694,9 +693,9 @@ func pause_panel(g):
 
 func shop(g):
 	pill(Rect2(236,85,968,730),PANEL,20,true)
-	var tabs=[2,3,g.STATS]
+	var tabs=[2,3,g.GEAR,g.STATS]
 	for i in tabs.size():
-		button(Rect2(275+151*i,120,143,54),[localize("升级工坊"),localize("收藏图鉴"),localize("经营统计")][i],"menu",tabs[i],1 if g.menu==tabs[i] else 4,20)
+		button(Rect2(275+145*i,120,137,54),[localize("升级工坊"),localize("面包图鉴"),localize("工具图鉴"),localize("经营统计")][i],"menu",tabs[i],1 if g.menu==tabs[i] else 4,20)
 	text(localize("设备金"),877,154,17,MUTED)
 	text(g.euros(g.money),957,157,27,HONEY,small,153)
 	var hot=tap(Rect2(1115,119,56,56),"menu",0)
@@ -706,16 +705,19 @@ func shop(g):
 		statistics(g)
 		return
 	if g.menu==3:
-		collection(g)
+		food_collection(g)
 		return
-	var mode=[localize("一级 · 手选标签，机器贴齐"),localize("已可贴齐   →   二级 · 自动选标并贴齐"),localize("二级 · 套袋后自动选标并贴齐")][g.levels[4]]
-	var slicer=[localize("一级 · 手动调厚，启动后自动切片"),localize("二级 · 按小票自动调厚，点启动即可"),localize("三级 · 保留自动调厚，进一步加快切片"),localize("四级 · 双刀并排，一趟切两片"),localize("五级 · 一次切完整条面包"),localize("面包歼灭装置 3000 · 自动调厚，整条切片")][g.levels[2]]
+	if g.menu==g.GEAR:
+		gear_collection(g)
+		return
+	var mode=localize("套袋后自动选标并贴齐")
+	var slicer=[localize("一级 · 手动调厚，启动后自动切片"),localize("二级 · 按小票自动调厚，点启动即可"),localize("三级 · 双刀并排，一趟切两片"),localize("四级 · 一次切完整条面包"),localize("面包歼灭装置 3000 · 自动调厚，整条切片")][g.levels[2]]
 	var details=[localize("所有手动刀具每级增加 8% 切深"),localize("每级增加 %d%% 设备金")%g.Ticket.PACK_PERCENT,slicer,localize("切完自动备袋并套好"),mode]
 	for i in 5:
 		var y=198+i*98
 		var cost=g.price(i)
-		var title=localize("双刀切片机") if i==2 and g.levels[2]==4 else localize(g.NAMES[i])
-		if i==2 and g.levels[2]==5:title=localize("排刀切片机")
+		var title=localize("双刀切片机") if i==2 and g.levels[2]==g.TWIN_LEVEL else localize(g.NAMES[i])
+		if i==2 and g.levels[2]==g.RACK_LEVEL:title=localize("排刀切片机")
 		var at=Vector2(314,y+52)
 		pill(Rect2(280,y+19,68,68),INK,14)
 		if i<4:shop_icon(i,at,HONEY)
@@ -785,104 +787,74 @@ func statistics(g):
 	if s.partial_history:
 		text(localize("旧存档的满分、退回和取消次数从更新后开始记录。"),278,763,17,MUTED)
 
-func collection(g):
+func collection_heading(label,y,seen,total):
+	text(localize(label),278,y,20,PAPER,head,202)
+	text("%d / %d"%[seen,total],1091,y,17,HONEY,mono)
+
+func food_collection(g):
 	var seen=0
 	for n in g.NEED:
 		if g.supply.shipped>=n:seen+=1
-	for n in g.found:
-		if n>0:seen+=1
-	var counts=[seen,g.owned_tools.count(true),g.owned_boards.count(true)]
-	var totals=[trays.size(),blades.size(),boards.size()]
-	for i in 3:
-		var x=276+i*298
-		var r=Rect2(x,213,290,51)
-		var hot=tap(r,"category",i)
-		var color=HONEY if i==category else (PAPER if hot else MUTED)
-		if hot or i==category:pill(r,Color("263a4b"),9)
-		middle([localize("可切物品"),localize("刀具"),localize("砧板")][i],x+115,246,19,color,head)
-		text("%d / %d"%[counts[i],totals[i]],x+177,245,16,color,mono)
-		if i==category:pill(Rect2(x+12,261,266,3),HONEY,1)
-	match category:
-		0:food_collection(g)
-		1:tool_collection(g)
-		2:board_collection(g)
-
-func food_collection(g):
-	text(localize("面包"),278,308,19,PAPER,head)
+	collection_heading("面包",241,seen,g.NEED.size())
 	for i in 4:
 		var x=276+225*i
 		var unlocked=g.supply.shipped>=g.NEED[i]
-		pill(Rect2(x,325,213,223),INK,13)
-		draw_texture_rect(trays[i],Rect2(x+8,326,197,112),false,Color.WHITE if unlocked else Color("94a3b2"))
-		middle(g.DE[i],x+106,461,21,PAPER,logo)
-		middle(subtitle(g,i),x+106,490,16,MUTED)
-		if unlocked:middle(localize("手动满分  ")+g.euros(g.Ticket.full_price(i,g.levels[1])),x+106,526,17,HONEY,head)
-		else:middle(localize("尚未解锁"),x+106,526,17,MUTED)
-	text(localize("意外来料"),278,592,19,PAPER,head)
+		pill(Rect2(x,260,213,264),INK,13)
+		draw_texture_rect(trays[i],Rect2(x+2,277,209,119),false,Color.WHITE if unlocked else Color("94a3b2"))
+		middle(g.DE[i],x+106,420,21,PAPER,logo)
+		middle(subtitle(g,i),x+106,452,16,MUTED)
+		if unlocked:middle(localize("手动满分  ")+g.euros(g.Ticket.full_price(i,g.levels[1])),x+106,495,17,HONEY,head)
+		else:middle(localize("尚未解锁"),x+106,495,17,MUTED)
+	collection_heading("意外来料",567,g.found.size()-g.found.count(0),g.found.size())
 	for i in g.found.size():
 		var x=276+i*180
 		var id=i+g.NEED.size()
-		pill(Rect2(x,609,168,166),INK,13)
+		pill(Rect2(x,585,168,190),INK,13)
 		if g.found[i]:
-			draw_texture_rect(trays[id],Rect2(x+3,607,162,92),false)
-			middle(localize(g.CN[id]),x+84,711,17,PAPER,head)
-			middle(localize("满分 ")+g.euros(g.Ticket.full_price(id,g.levels[1])*(2 if g.holiday_bonus(id) else 1)),x+84,736,15,HONEY,head)
+			draw_texture_rect(trays[id],Rect2(x+3,589,162,92),false)
+			middle(localize(g.CN[id]),x+84,698,17,PAPER,head)
+			middle(localize("满分 ")+g.euros(g.Ticket.full_price(id,g.levels[1])*(2 if g.holiday_bonus(id) else 1)),x+84,729,15,HONEY,head)
 			middle(localize("已装 %d 袋")%g.found[i],x+84,760,15,MUTED)
 		else:
 			middle("?",x+84,689,48,LOW,logo)
 			middle(localize("尚未发现"),x+84,729,16,MUTED)
 
-func gear_button(g,i,r):
-	var owned=g.owned_tools[i] if category==1 else g.owned_boards[i]
-	var active=(g.tool==i and not g.motor) if category==1 else g.board_id==i
+func gear_card(g,kind,i,y,texture,title,first,second):
+	var knife=kind==1
+	var owned=g.owned_tools[i] if knife else g.owned_boards[i]
+	var active=(g.tool==i and not g.motor) if knife else g.board_id==i
+	var x=276+225*i
+	var cx=x+106
+	pill(Rect2(x,y,213,242),Color("203f42") if active else INK,13)
+	draw_texture_rect(texture,Rect2(x+12,y+2,189,107),false)
+	middle(localize(title),cx,y+127,20,PAPER,head,195)
+	middle(first,cx,y+(162 if second.is_empty() else 152),16,MUTED,body,193)
+	if not second.is_empty():middle(second,cx,y+174,16,HONEY,head,193)
+	var r=Rect2(x+12,y+187,189,43)
 	if active:
 		pill(r,Color("25564f"),9)
-		middle(localize("使用中"),r.get_center().x,r.get_center().y+6,18,Color("c0f1d0"),head)
+		middle(localize("使用中"),cx,y+215,18,Color("c0f1d0"),head)
 	elif owned:
-		button(r,localize("换用"),"gear",[category,i],0,18)
+		button(r,localize("换用"),"gear",[kind,i],0,18)
 	else:
-		var cost=g.GEAR_COST[category][i]
-		button(r,localize("解锁   ")+g.euros(cost),"gear",[category,i],1 if g.money>=cost else 4,17)
+		var cost=g.GEAR_COST[kind][i]
+		button(r,localize("解锁   ")+g.euros(cost),"gear",[kind,i],1 if g.money>=cost else 4,17)
 
-func tool_collection(g):
+func gear_collection(g):
+	collection_heading("刀具",236,g.owned_tools.count(true),blades.size())
 	for i in blades.size():
-		var x=276+452*(i%2)
-		var y=286+floori(i/2.)*249
-		var active=g.tool==i and not g.motor
-		pill(Rect2(x,y,436,231),INK,14)
-		pill(Rect2(x+10,y+10,214,211),Color("304749") if active else Color("2a3b4b"),10)
-		var tint=[Color("cc9965"),Color("e27a45"),Color("70d3bf"),HONEY][i]
-		text("0%d"%(i+1),x+23,y+41,17,tint,mono)
-		draw_set_transform(Vector2(x+[104,112,108,109][i],y+116),-.54 if i<2 else -.87)
-		draw_texture_rect(blades[i],Rect2(-125,-71,250,142),false)
-		draw_set_transform(Vector2.ZERO,0)
-		middle(localize(g.TOOLS[i]),x+331,y+57,21,PAPER,head,192)
-		if i==g.CHAINSAW:
-			middle(localize("按住连续切片"),x+331,y+94,17,MUTED,body,190)
-			middle(localize("碎屑 ×3"),x+331,y+123,17,tint,head,190)
-		else:
-			var depth=(localize("基础切深   × %.2f")%g.CUT_POWER[i]).replace(".","," if g.german else ".")
-			middle(depth,x+331,y+(94 if i==g.ACCORDION else 107),17,MUTED,body,190)
-			if i==g.ACCORDION:middle(localize("一次最多切 5 片"),x+331,y+123,17,tint,head,190)
-		gear_button(g,i,Rect2(x+242,y+154,178,51))
-
-func board_collection(g):
-	var colors=[INK,Color("453321"),Color("153646"),Color("193e36")]
+		var first=localize("按住连续切片")
+		var second=localize("碎屑 ×3")
+		if i!=g.CHAINSAW:
+			first=(localize("基础切深   × %.2f")%g.CUT_POWER[i]).replace(".","," if g.german else ".")
+			second=localize("一次最多切 5 片") if i==g.ACCORDION else ""
+		gear_card(g,1,i,250,blades[i],g.TOOLS[i],first,second)
+	collection_heading("砧板",530,g.owned_boards.count(true),boards.size())
 	for i in boards.size():
-		var x=276+452*(i%2)
-		var y=286+floori(i/2.)*249
-		pill(Rect2(x,y,436,231),colors[i],14)
-		pill(Rect2(x+10,y+10,214,211),Color("304749") if i==g.board_id else Color("2a3b4b"),10)
-		text("0%d"%(i+1),x+23,y+41,17,HONEY if i else MUTED,mono)
-		draw_texture_rect(boards[i],Rect2(x-5,y+37,240,136),false)
-		middle(localize(g.BOARDS[i]),x+331,y+57,21,HONEY if i else PAPER,head,192)
-		var first=["浅色枫木","切片掉落黄金屑","同款还差至少 2 袋","年轮蛋糕、圣诞果干面包"][i]
-		middle(localize(first),x+331,y+(94 if i else 107),16,PAPER,body,194)
-		if i:
-			var second=localize(["","扫出 %d 粒得 %s","50% 概率多装 1 袋","更常出现 · 收入 ×2"][i])
-			if i==g.GOLD_BOARD:second=second%[g.FLAKES_PER_CENT,g.euros(1)]
-			middle(second,x+331,y+121,16,MUTED,body,194)
-		gear_button(g,i,Rect2(x+242,y+154,178,51))
+		var first=localize(["浅色枫木","切片掉落黄金屑","同款还差至少 2 袋","年轮蛋糕、圣诞果干面包"][i])
+		var second=localize(["","扫出 %d 粒得 %s","50% 概率多装 1 袋","更常出现 · 收入 ×2"][i])
+		if i==g.GOLD_BOARD:second=second%[g.FLAKES_PER_CENT,g.euros(1)]
+		gear_card(g,2,i,544,boards[i],g.BOARDS[i],first,second)
 
 func hit(at):
 	var g=game
@@ -912,7 +884,6 @@ func hit(at):
 			"drawer":g.drawer_open=not g.drawer_open
 			"bread":g.choose(arg)
 			"start":g.start_motor()
-			"category":category=arg;g.notes=[];hitboxes.clear();queue_redraw()
 			"gear":g.get_gear(arg[0],arg[1])
 			"reward":g.reward_sound=not g.reward_sound;g.save()
 			"toggle":g.toggle(arg)
@@ -924,7 +895,7 @@ func hit(at):
 		var id=tag_at(at)
 		if id>=0:g.pick_tag(id);return true
 	if g.menu:
-		if g.menu in [2,3,g.STATS] and not Rect2(236,85,968,730).has_point(at):g.open_menu(0)
+		if g.menu in [2,3,g.GEAR,g.STATS] and not Rect2(236,85,968,730).has_point(at):g.open_menu(0)
 		return true
 	return false
 

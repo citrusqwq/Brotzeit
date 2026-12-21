@@ -1,14 +1,16 @@
 extends "res://bakery.gd"
 
 enum { CUT, BAG, LABEL, SEAL, MOVE, ENTER, ORDER, IDLE }
-const PRICES=[[100,280,600],[150,300,500],[650,500,1000,1500,3000],[600],[600,600]]
+const PRICES=[[100,280,600],[150,300,500],[800,500,1200,2500],[500],[500]]
 const Rack=preload("res://rack.gd")
 var rack
-const CUT_SECONDS=[0.,.42,.42,.23,.23,Rack.CUT_TIME]
+const TWIN_LEVEL=3
+const RACK_LEVEL=4
+const CUT_SECONDS=[0.,.23,.23,.23,Rack.CUT_TIME]
 const LIFT_SECONDS=.18
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
 const TOOLS=["锯齿面包刀","木工手锯","手风琴刀","面包毁灭者"]
-const GEAR_COST=[[],[0,150,800,1200],[0,800,1200,1000]]
+const GEAR_COST=[[],[0,150,800,500],[0,500,500,500]]
 const CUT_POWER=[1.0,1.90,.85]
 const PULL_START=.32
 const CHAIN_TIME=.34
@@ -39,6 +41,7 @@ const PUB=8
 const STATS=9
 const HOME=10
 const FINALE=11
+const GEAR=12
 const LANGUAGE_FILE="user://language.cfg"
 const German=preload("res://de.gd")
 var german=false
@@ -96,7 +99,7 @@ var misdrop=0.0
 var state=ORDER
 var phase=0.0
 var money=0 # euro cents
-const FLAKES_PER_CENT=20
+const FLAKES_PER_CENT=10
 var gold_remainder=0
 var gold_gain=0
 var gold_time=0.
@@ -473,6 +476,7 @@ func save():
 	data.set_value("bakery","serving",pub.snapshot() if pub and not closing else pub_serving)
 	if closing and pub:data.set_value("bakery","toast",pub.snapshot())
 	data.set_value("bakery","dispatch",[serial,ticket.store(),inbox.store()])
+	data.set_value("bakery","equipment_version",2)
 	data.set_value("bakery","shop",[money,orders,levels,motor,robot,labeling,tool,thickness,sfx.muted,next_odd,found])
 	data.set_value("bakery","board_catalog",2)
 	data.set_value("bakery","collection",[owned_tools,owned_boards,board_id,reward_sound])
@@ -491,6 +495,10 @@ func restore():
 	var work=data.get_value("bakery","work",[])
 	if shop.size()!=11 or order.size()!=4 or work.size() not in [8,9]:return
 	money=shop[0];orders=shop[1];levels=shop[2];motor=shop[3];robot=shop[4]
+	if data.get_value("bakery","equipment_version",1)<2:
+		# The old third tier only sped up the motor. Preserve double and full cuts.
+		levels[2]=[0,1,2,2,TWIN_LEVEL,RACK_LEVEL][levels[2]]
+		levels[4]=mini(levels[4],1)
 	labeling=shop[5];tool=shop[6];thickness=shop[7];sfx.muted=shop[8]
 	next_odd=shop[9];found=Ticket.discoveries(shop[10])
 	pub_best=data.get_value("bakery","pub_best",0)
@@ -501,6 +509,11 @@ func restore():
 	if pub:pub.restore_serving(toast_serving if supply.status==Supply.TOAST else pub_serving)
 	clear_crumbs(data.get_value("bakery","crumbs",null),data.get_value("bakery","gold_counts",{}))
 	gold_remainder=data.get_value("bakery","gold_remainder",0)
+	if gold_remainder>=FLAKES_PER_CENT:
+		var cents=floori(float(gold_remainder)/FLAKES_PER_CENT)
+		money+=cents
+		supply.record.income+=cents
+		gold_remainder%=FLAKES_PER_CENT
 	var dispatch=data.get_value("bakery","dispatch",[])
 	var collection=data.get_value("bakery","collection",[])
 	if collection.size()==4:
@@ -559,7 +572,7 @@ func reset_game():
 	supply=Supply.new();checkpoint=0.0;notice_age=0.0
 	supply.started=testmode
 	owned_tools=[true,false,false,false];owned_boards=initial_boards()
-	board_id=0;select_board(0);ui.category=0
+	board_id=0;select_board(0)
 	levels=[0,0,0,0,0]
 	tool=0;labeling=false;next_odd=Ticket.FIRST_ODD;found=Ticket.discoveries()
 	peeling=false
@@ -722,7 +735,7 @@ func buy(i):
 	if i==4:
 		labeling=true
 		dispenser.sync()
-	nudge([localize("手动切深提高至 +%d%%")%(levels[0]*8),localize("包装加成提高至 +%d%%")%(Ticket.PACK_PERCENT*levels[1]),localize("切片机已就位"),localize("自动套袋已开启"),localize("自动选标已开启") if auto_label() else localize("自动贴齐已开启")][i])
+	nudge([localize("手动切深提高至 +%d%%")%(levels[0]*8),localize("包装加成提高至 +%d%%")%(Ticket.PACK_PERCENT*levels[1]),localize("切片机已就位"),localize("自动套袋已开启"),localize("自动选标已开启")][i])
 	sfx.play("ding",1.15)
 	sync_tool(0)
 	save()
@@ -745,10 +758,10 @@ func toggle(i):
 func auto_cut():return levels[2]>0 and motor and machine_running
 
 func twin_motor():
-	return motor and levels[2]==4
+	return motor and levels[2]==TWIN_LEVEL
 
 func full_rack():
-	return motor and levels[2]==5
+	return motor and levels[2]==RACK_LEVEL
 
 func paired_cut():
 	# Never cut the heel. Finish a partially sawn off-size slice on its own.
@@ -920,7 +933,7 @@ func tag_available(id):
 	return id==ticket.item if ticket.special() else id in dispenser.stock
 
 func auto_label():
-	return labeling and levels[4]>=2
+	return labeling and levels[4]>0
 
 func feed_label(dt):
 	if phase<.5 or not auto_label():return
@@ -943,7 +956,6 @@ func pick_tag(id):
 	misdrop=0
 	if ticket.special():sfx.play("film",1.33,-7)
 	else:sfx.play("tear",1.83,-11,true)
-	if labeling:drop_tag(tag_center(),true)
 
 func holiday_bonus(id):
 	return board_id==CHRISTMAS and id in Ticket.FESTIVE

@@ -1,7 +1,7 @@
 extends RefCounted
 
 # A receipt can contain two different recipes. Retail never goes on the belt.
-const RETAIL_GOAL=50
+const RETAIL_GOAL=35
 const FREIGHT_GOAL=30
 # One entry per installed line level, starting with manual packing.
 const LOTS=[[5,6,8,10],[12,15,18,20],[25,30,35],[40,50,60],[70,80,90,100]]
