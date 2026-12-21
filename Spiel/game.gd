@@ -243,14 +243,12 @@ func enter_home():
 	confirm_new=false
 	state=ORDER
 	sync_tool(0)
-	title_scene=preload("res://title.gd").new()
-	add_child(title_scene)
-	title_scene.build(self)
+	title_scene=preload("res://title.gd").new(self)
+	get_viewport().disable_3d=true
 
 func play_game(fresh=false):
 	if menu!=HOME:return
-	title_scene.hide()
-	title_scene.queue_free()
+	get_viewport().disable_3d=false
 	title_scene=null
 	open_menu(0)
 	if has_save:restore()

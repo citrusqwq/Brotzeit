@@ -2192,6 +2192,7 @@ func home_test():
 	g.sfx.muted=true
 	assert(get_tree().current_scene==g)
 	assert(g.menu==g.HOME and not g.serial and not g.has_save)
+	assert(g.get_viewport().disable_3d and g.title_scene.texture.get_width()>0)
 	run(5)
 	assert(not g.serial and not g.inbox.pending.size() and g.supply.play_seconds==0.)
 	await shot("home")
@@ -2209,6 +2210,7 @@ func home_test():
 	g.has_save=false
 	await shot("home-alt")
 	click_control("play")
+	assert(not g.get_viewport().disable_3d and g.title_scene==null)
 	assert(g.menu==g.BRIEF and g.serial==1)
 	run(1.)
 	await shot("home-intro")

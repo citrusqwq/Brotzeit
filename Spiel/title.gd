@@ -1,30 +1,57 @@
-extends Node3D
-# A separate display loaf keeps the player's order and progress untouched.
-func build(g):
-	var eye=Camera3D.new()
-	add_child(eye)
-	eye.position=Vector3(-7.3,6.6,10.05)
-	eye.look_at(Vector3(-1.3,.52,-.65))
-	eye.fov=22.
-	eye.current=true
-	g.prepare_shape(0)
-	var display=g.node(self,Vector3(-1.35,g.PIECE_H,0))
-	display.rotation.y=.19
-	var cuts=[31,46,61,76,180]
-	for i in cuts.size()-1:
-		var slice=g.part(cuts[i],cuts[i+1],display)
-		slice.left.show()
-		slice.right.show()
-		slice.obj.position.x=[0.,.61,1.10,1.54][i]
-		slice.obj.rotation.z=[1.49,.89,.41,0.][i]
-		slice.obj.rotation.y=[-.11,.05,.01,0.][i]
-		slice.shell.set_instance_shader_parameter("cut_limits",Vector2(0,5 if i==3 else (cuts[i+1]-cuts[i])*g.U))
-	g.ao(self,8.,6.1,Vector3(.32,.016,0),.9)
-	var rand=RandomNumberGenerator.new()
-	rand.seed=247
-	for i in 65:
-		var r=rand.randf_range(.009,.034)
-		var pos=Vector3(rand.randf_range(-2.2,1.1),r*.6,rand.randf_range(1.6,2.52))
-		var chip=g.box(self,Vector3(1.6,1.,.88)*r,pos,g.matter[i%5])
-		chip.rotation=Vector3(rand.randf(),rand.randf()*6,rand.randf())
-		chip.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+extends RefCounted
+
+# The still life is rendered offline by tools/title_scene.py. Keep type and
+# controls at the native UI resolution, independent of the 3D render scale.
+var texture:ImageTexture
+const CREAM=Color("fff2d6")
+const INK=Color("14201f")
+const GOLD=Color("ffbf54")
+const SEAL=Color("ff6443")
+const CENTER=266
+
+func _init(g):
+	texture=ImageTexture.create_from_image(g.image_part("title_scene"))
+
+func draw(ui,g):
+	ui.draw_texture_rect(texture,Rect2(0,0,1440,900),false)
+	for side in [-1,1]:
+		ui.line(Vector2(CENTER+side*35,179),Vector2(CENTER+side*142,179),Color("eac79588"),1.5)
+	ui.ear(Vector2(CENTER,181),1.2,GOLD)
+	ui.middle("Brotzeit",CENTER,304,114,CREAM,ui.logo,440)
+	ui.draw_set_transform(Vector2(CENTER,365),-.065)
+	var width=304 if g.german else 242
+	var rect=Rect2(-width*.5,-28,width,56)
+	ui.draw_rect(rect,SEAL,false,3,true)
+	ui.draw_rect(rect.grow(-5),SEAL,false,1,true)
+	ui.middle(ui.localize("杀面包模拟器"),0,10,26,SEAL,ui.head,width-24)
+	ui.draw_set_transform(Vector2.ZERO,0)
+	languages(ui,g)
+	var play=Rect2(CENTER-166,486,332,76)
+	var hover=ui.tap(play,"play")
+	if hover:play.position.y-=3
+	ui.pill(play,CREAM if hover else GOLD,5,true)
+	var y=play.get_center().y
+	var end=play.end.x-68
+	for edge in [play.position.y,play.end.y]:
+		ui.draw_circle(Vector2(end,edge),6,INK,true,-1,true)
+	ui.draw_dashed_line(Vector2(end,y-31),Vector2(end,y+31),Color("17202288"),1.5,4.)
+	ui.middle(ui.localize("继续游戏" if g.has_save else "开始游戏"),CENTER-34,y+10,26,INK,ui.head,240)
+	ui.line(Vector2(end+22,y),Vector2(end+46,y),INK,3)
+	for side in [-1,1]:ui.line(Vector2(end+35,y+side*11),Vector2(end+46,y),INK,3)
+	if g.has_save:option(ui,624,"新游戏","confirm_new")
+	option(ui,690 if g.has_save else 624,"退出游戏","quit")
+	ui.middle("v 0.12.0",CENTER,843,15,Color("d4d8cbb5"),ui.mono)
+
+func option(ui,y,label,key):
+	var hover=ui.tap(Rect2(CENTER-166,y-40,332,60),key,true)
+	ui.middle(ui.localize(label),CENTER,y,22,GOLD if hover else CREAM,ui.head)
+	if hover:ui.line(Vector2(CENTER-18,y+12),Vector2(CENTER+18,y+12),GOLD,2)
+
+func languages(ui,g):
+	ui.pill(Rect2(1096,51,273,50),Color("101c1de3"),7)
+	for de in [false,true]:
+		var rect=Rect2(1100+134*int(de),55,131,42)
+		var hover=ui.tap(rect,"language",de)
+		if de==g.german:ui.pill(rect,CREAM,4)
+		var color=INK if de==g.german else (GOLD if hover else CREAM)
+		ui.middle("Deutsch" if de else "简体中文",rect.get_center().x,83,18,color,ui.head)

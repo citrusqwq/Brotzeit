@@ -13,7 +13,7 @@ func render():
 	var scene=load("res://bakery.gd").new()
 	vp.add_child(scene)
 	var args=OS.get_cmdline_user_args()
-	var cutters="cutters" in args
+	var cutters="cutters" in args or "knife" in args
 	var boards_only="boards" in args
 	var only=scene.GOLD_BOARD if "gold" in args else (scene.MIRROR if "mirror" in args else -1)
 	for name in ([] if only>=0 or cutters or boards_only else ["walnut"]):
@@ -33,7 +33,9 @@ func render():
 		await snap(vp,"tray%d"%id)
 		parent.queue_free()
 	for id in (0 if only>=0 or boards_only else scene.tools.size()):
-		if cutters and id<scene.KATANA:continue
+		if "knife" in args:
+			if id!=0:continue
+		elif cutters and id<scene.KATANA:continue
 		if "katana" in args and id!=scene.KATANA:continue
 		var parent=scene.tools[id]
 		parent.show()

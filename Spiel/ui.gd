@@ -23,7 +23,6 @@ var boards=[]
 var mono
 var topfade
 var botfade
-var title_fade
 func fade(height,flip):
 	var gradient=GradientTexture2D.new()
 	gradient.gradient=Gradient.new()
@@ -34,10 +33,6 @@ func fade(height,flip):
 	gradient.fill_to=Vector2(0,0 if flip else 1)
 	return gradient
 func _ready():
-	title_fade=fade(1440,false)
-	title_fade.fill_to=Vector2(1,0)
-	title_fade.gradient.offsets=PackedFloat32Array([0.,.24,.58,1.])
-	title_fade.gradient.colors=PackedColorArray([Color("081524ff"),Color("081524ed"),Color("08152422"),Color("08152400")])
 	topfade=fade(200,false)
 	botfade=fade(234,true)
 	use_fonts()
@@ -665,18 +660,7 @@ func _draw():
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if point else Input.CURSOR_ARROW)
 
 func title_screen(g):
-	draw_texture_rect(title_fade,Rect2(0,0,1440,900),false)
-	draw_texture_rect(topfade,Rect2(0,0,1440,162),false,Color(1,1,1,.6))
-	draw_texture_rect(botfade,Rect2(0,735,1440,165),false)
-	ear(Vector2(111,194),.88,HONEY)
-	text("B A C K S T U B E",142,200,19,HONEY,mono)
-	text("Brotzeit",91,331,108,PAPER,logo)
-	text(localize("杀面包模拟器"),103,386,27,LIGHT,head)
-	language_switch(g,1080,52)
-	button(Rect2(101,471,360,68),localize("继续游戏") if g.has_save else localize("开始游戏"),"play",0,1,23)
-	if g.has_save:button(Rect2(101,555,360,62),localize("新游戏"),"confirm_new",true,0,21)
-	button(Rect2(101,639 if g.has_save else 555,360,62),localize("退出游戏"),"quit",0,4,21)
-	text("B R O T Z E I T    /    0.12.0",104,843,15,MUTED,mono)
+	g.title_scene.draw(self,g)
 	if g.confirm_new:
 		hitboxes.clear()
 		draw_rect(Rect2(0,0,1440,900),Color("030c18bb"))
@@ -685,11 +669,6 @@ func title_screen(g):
 		middle(localize("本局进度将重置，已解锁的成就会保留。"),720,429,18,LIGHT,null,552)
 		button(Rect2(467,495,240,62),localize("取消"),"confirm_new",false,1,20)
 		button(Rect2(733,495,240,62),localize("新游戏"),"fresh",0,2,20)
-
-func language_switch(g,x,y):
-	pill(Rect2(x-5,y-5,307,58),INK,13,true)
-	button(Rect2(x,y,145,48),"简体中文","language",false,4 if g.german else 1,18)
-	button(Rect2(x+152,y,145,48),"Deutsch","language",true,1 if g.german else 4,18)
 
 func pause_panel(g):
 	pill(Rect2(459,165,522,570),PANEL,20,true)

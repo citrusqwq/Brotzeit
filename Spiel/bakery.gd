@@ -768,26 +768,33 @@ func create_knife():
 	knife=node(self)
 	# Serrated steel, beveled tip, dark walnut scales and inlaid rivets.
 	var steel=mat("bec6c4",0.26,0.28)
-	var bevel=mat("f4f4eb",0.23,0.08)
 	var blade=mesh_data()
 	steel.cull_mode=BaseMaterial3D.CULL_DISABLED
 	steel.vertex_color_use_as_albedo=true
 	var rows=[[0.0,0.006,1.3],[0.062,0.024,1.45],[0.074,0.027,0.61],[0.334,0.031,0.92],[0.38,0.029,1.1]]
 	for side in [-1,1]:
 		var start=blade[0].size()
-		for i in 145:
-			var t=i/144.0
-			var tip=pow(1.0-t,26.0)
+		for i in 289:
+			var t=i/288.0
+			# The spine rounds down at the nose. All tooth points stay on the cutting plane.
+			var tip=maxf(0.,1.-t/.085)
+			var height=.05+.33*sqrt(1.-tip*tip)
 			var z=-2.88+t*5.56
 			for r in 5:
 				var pt=rows[r]
-				var tooth=0.036*(0.5+0.5*cos(t*TAU*36.0)) if r==0 else 0.0
+				var tooth=.024*sqrt(1.-pow((i%8)/4.-1.,2.)) if r==0 else 0.
 				var shine=pt[2]*(0.86+0.2*sin(12*t)+0.28*sin(3*t))
-				var y=pt[0]+(0.355-pt[0])*tip+tooth
+				var y=pt[0]*height/.38+tooth
 				put(blade,Vector3(pt[1]*side,y,z),Vector2(t,r*0.2),Color(shine,shine,shine))
 				if r and i:join(blade,start+(i-1)*5+r-1,5,side>0)
+	# Close the two faces with a strip following the same curved spine.
+	var edge_start=blade[0].size()
+	for i in 289:
+		var top=blade[0][i*5+4]
+		put(blade,top,Vector2(0,i/288.))
+		put(blade,Vector3(-top.x,top.y,top.z),Vector2(1,i/288.))
+		if i:join(blade,edge_start+(i-1)*2,2)
 	geo(knife,solid(blade,steel),null)
-	box(knife,Vector3(0.06,0.023,5.56),Vector3(0,0.38,-0.10),bevel)
 	cylinder(knife,0.21,0.21,Vector3(0,0.225,2.67),inox,"z")
 	var handle=surface(image_part("maple"),"604332",0.36)
 	cylinder(knife,0.183,1.52,Vector3(0,0.241,3.54),handle,"z")
