@@ -412,7 +412,7 @@ func select_board(id):
 	garland.visible=id==CHRISTMAS
 	for i in boards.size():boards[i].visible=i==id
 
-func create_space():
+func create_space(with_back_rail=true):
 	rng.randomize()
 	noise=FastNoiseLite.new()
 	noise.frequency=1.0
@@ -439,12 +439,12 @@ func create_space():
 	box(self,Vector3(60,0.5,42),Vector3(0,-0.61,0),table)
 	ao(self,17,10,Vector3(0.25,-0.354,0.10),0.94)
 	create_boards(wood)
-	# Back rail for finished packs.
-	var back=surface(image_part("maple"),"51423a",0.65)
-	back.uv1_scale=Vector3(2,1.1,1)
-	timber(self,13,2.25,0.49,0.13,Vector3(0,0.18,-6.14),back)
-	box(self,Vector3(25.5,0.13,0.065),Vector3(0,0.05,-3.89),dark)
-	box(self,Vector3(25.5,0.022,0.012),Vector3(0,0.14,-3.849),gold)
+	if with_back_rail:
+		var back=surface(image_part("maple"),"51423a",0.65)
+		back.uv1_scale=Vector3(2,1.1,1)
+		timber(self,13,2.25,0.49,0.13,Vector3(0,0.18,-6.14),back)
+		box(self,Vector3(25.5,0.13,0.065),Vector3(0,0.05,-3.89),dark)
+		box(self,Vector3(25.5,0.022,0.012),Vector3(0,0.14,-3.849),gold)
 	crumb_atlas.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/krume.png"))
 	bakery_atlas.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/backstube.png"))
 	for i in CN.size():

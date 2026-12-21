@@ -1,6 +1,6 @@
 extends RefCounted
 
-# The still life is rendered offline by tools/title_scene.py. Keep type and
+# The still life is rendered offline by tools/title_scene.gd. Keep type and
 # controls at the native UI resolution, independent of the 3D render scale.
 var texture:ImageTexture
 const CREAM=Color("fff2d6")
@@ -14,6 +14,13 @@ func _init(g):
 
 func draw(ui,g):
 	ui.draw_texture_rect(texture,Rect2(0,0,1440,900),false)
+	# Shade only the menu side of the counter, like the HUD on the workbench.
+	var shade=Color("081524c0")
+	var clear=Color("08152400")
+	ui.draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(650,0),Vector2(790,900),Vector2(0,900)]),
+		PackedColorArray([shade,clear,clear,shade]))
+	ui.draw_texture_rect(ui.topfade,Rect2(0,0,1440,210),false,Color(1,1,1,.65))
+	ui.draw_texture_rect(ui.botfade,Rect2(0,685,1440,215),false,Color(1,1,1,.72))
 	for side in [-1,1]:
 		ui.line(Vector2(CENTER+side*35,179),Vector2(CENTER+side*142,179),Color("eac79588"),1.5)
 	ui.ear(Vector2(CENTER,181),1.2,GOLD)
