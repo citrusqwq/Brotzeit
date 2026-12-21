@@ -208,7 +208,7 @@ func receipt_sheet(g):
 	var rip=0.0
 	if tearing(g):
 		rip=smoothstep(0.025,g.TEAR_END,g.phase)
-		var flight=clampf((g.phase-g.TEAR_END)/0.41,0.0,1.0)
+		var flight=clampf((g.phase-g.TEAR_END)/(g.receipts.LAND-g.TEAR_END),0.0,1.0)
 		if flight>=1.0:return
 		# Pivot at the advancing tear, then release the whole receipt into a fall.
 		var hinge=Vector2(254*rip,9+6.6*rip)
@@ -216,6 +216,13 @@ func receipt_sheet(g):
 		var tug=3.0*smoothstep(0.0,0.047,g.phase)
 		var travel=Vector2(66*flight,tug+130*flight+870*flight*flight)
 		pose=Transform2D(angle,base*hinge-hinge.rotated(angle)+travel)
+		if not order.wholesale and flight>0.:
+			var f=smoothstep(0.,1.,flight)
+			var center=Vector2(128,160)
+			var start=Transform2D(-.206,base*hinge-hinge.rotated(-.206)+Vector2(0,tug))
+			var at=(start*center).lerp(g.receipts.target(),f)+Vector2.UP*(96*sin(PI*flight))
+			pose=Transform2D(lerpf(-.206,-.065,f)-.13*sin(PI*flight),Vector2.ONE.lerp(Vector2(.38,.17),f),0.,at)
+			pose.origin-=pose.basis_xform(center)
 	draw_set_transform_matrix(pose)
 	if tearing(g):
 		pill(Rect2(1,19,254,296),paper,1,true)
@@ -783,7 +790,8 @@ func statistics(g):
 			var value="%d %s"%[row[1],order_unit(g,i,row[1])]
 			var w=head.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
 			text(value,x+428-w,y+45,21,HONEY if i==1 and j==0 else PAPER,head)
-	text(localize("生产线按各品种的样袋评分，逐袋计入统计。"),278,728,17,MUTED)
+	text(localize("生产线按各品种的样袋评分，逐袋计入统计。"),278,728,17,MUTED,null,610)
+	middle(localize("装满的面包屑罐  %d")%g.jars.filled,1030,728,18,HONEY,head,266)
 	if s.partial_history:
 		text(localize("旧存档的满分、退回和取消次数从更新后开始记录。"),278,763,17,MUTED)
 

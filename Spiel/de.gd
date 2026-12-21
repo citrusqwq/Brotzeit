@@ -194,6 +194,7 @@ const TEXT={
 	"切出的面包片":"Scheiben geschnitten",
 	"累计设备金收入":"Budget verdient",
 	"切过的奇怪东西":"Kuriositäten geschnitten",
+	"装满的面包屑罐  %d":"Volle Krümelgläser  %d",
 	"扫走的金屑":"Goldkrümel gefegt",
 	"* 从本次更新开始记录":"* Seit dem Update erfasst",
 	"准 予 下 班":"FEIERABEND",

@@ -44,10 +44,10 @@ func build(owner):
 	light.light_color=Color("ffd59d")
 	light.omni_range=7.1
 	add_child(light)
-	g.timber(self,4.27,.85,.18,.09,Vector3(2.65,.32,-4.75),wood)
-	block(2.65,.248,-3.892,8.2,.032,.02,brass)
-	# A counter bell by the left jamb.
-	var at=Vector3(-.84,.325,-4.48)
+	g.timber(self,5.63,.85,.18,.09,Vector3(4.01,.32,-4.75),wood)
+	block(4.01,.248,-3.892,11.02,.032,.02,brass)
+	# Keep the pass clear between the spike and the bell.
+	var at=Vector3(4.30,.325,-4.47)
 	g.cylinder(self,.43,.09,at+Vector3.UP*.045,frame)
 	g.cylinder(self,.38,.04,at+Vector3.UP*.11,brass)
 	g.ellipsoid(self,Vector3(.345,.225,.345),at+Vector3.UP*.165,brass)

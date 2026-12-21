@@ -220,7 +220,9 @@ func daylight():
 	camera.position=Vector3(-8.27,8.86,12.39)
 	# Frame the board's projected outline, including the near corner and bevel.
 	camera.look_at(Vector3(-0.22,0.17,0))
-	camera.fov=28.2
+	# Make room for the archive and jars above the board.
+	camera.position+=camera.basis.y*.295
+	camera.fov=30.6
 	camera.near=0.25
 	camera.far=60
 	camera.current=true

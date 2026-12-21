@@ -721,6 +721,7 @@ func supply_scene_test():
 	run(3.6)
 	g.orders=34
 	g.supply.retail_orders=34
+	g.receipts.restore([],34,0)
 	g.supply.shipped=66
 	g.money=3499
 	g.inbox.pending.clear()
@@ -729,13 +730,13 @@ func supply_scene_test():
 	g.wait_for_item()
 	sample_order()
 	run(2.6)
-	assert(g.supply.retail_orders==34 and not g.supply.bulk_intro)
+	assert(g.supply.retail_orders==34 and not g.supply.bulk_intro and g.receipts.total==34)
 	if full:reload_progress()
 	await shot("order-35")
 	sample_order()
 	run(3.7)
 	assert(g.menu==g.BRIEF and g.supply.shipped==68 and g.ticket.qty==5 and not g.waiting)
-	assert(g.supply.retail_orders==35 and g.supply.bulk_intro)
+	assert(g.supply.retail_orders==35 and g.supply.bulk_intro and g.receipts.total==35)
 	await shot("first-bulk")
 	g.accept_letter()
 	g.inbox.counter_in=8.0
@@ -772,6 +773,7 @@ func supply_scene_test():
 			await shot("manual")
 			g.open_menu(0)
 	assert(g.menu==0 and g.supply.shipped==68 and g.supply.completed_orders()==35)
+	assert(g.receipts.total==35)
 	assert(g.supply.ready.size()==1 and g.supply.waiting_bags(g.ticket,g.inbox.pending)==5)
 	g.dispatch_order(receipt)
 	assert(g.money==balance and g.supply.ready.size()==1)
@@ -787,6 +789,7 @@ func supply_scene_test():
 	collect_batch()
 	run(2.1)
 	assert(g.supply.shipped==73 and g.supply.freight==5 and g.supply.completed_orders()==36)
+	assert(g.receipts.total==36 and g.receipts.history[-1]==1)
 	assert(g.money==balance+g.supply.last.value)
 	await shot("warehouse")
 	var saved=g.money
@@ -1157,6 +1160,7 @@ func fifth_order():
 	g.reset_game()
 	g.supply.shipped=4
 	g.supply.retail_orders=4
+	g.receipts.restore([],4,0)
 	g.orders=4
 	g.ticket=g.counter_ticket()
 	g.wait_for_item()
@@ -1204,6 +1208,8 @@ func gold_test():
 	run(.42)
 	var swept=total
 	for amount in g.crumbs.gold_counts.values():swept-=amount
+	assert(g.jars.loose.size()+roundi(g.jars.unswept)==g.jars.LOAF)
+	print("JAR: ",total," twin-cut crumbs for 1/10 jar")
 	assert(swept>total*.9 and (g.money-48)*g.FLAKES_PER_CENT+g.gold_remainder==swept)
 	await shot("gold-swept")
 	# Saturate a mixed pile and switch boards. A full particle pool must not cap payment.
@@ -1231,6 +1237,44 @@ func gold_test():
 	assert(g.money==0 and g.crumbs.gold_counts.is_empty() and not g.owned_boards[g.GOLD_BOARD])
 	print("GOLD PASS: ",total," flakes, ",swept," swept, value conserved on merge, switch and reload")
 
+func jar_test():
+	g.reset_game()
+	g.sfx.muted=true
+	g.inbox.counter_in=1000.
+	g.ticket.patience=-1
+	for i in 10:
+		g.levels[2]=[0,1,2,3,4][i%5]
+		g.motor=g.levels[2]>0
+		g.ticket.width=8 if i<5 else 18
+		g.thickness=g.ticket.width
+		g.begin(0,false)
+		if g.motor:
+			g.start_motor()
+			run(14.)
+		else:cut_all()
+		assert(g.state==g.BAG)
+		run(1.)
+		assert(g.jars.unswept==g.jars.LOAF*(i+1) and not g.jars.filled)
+		g.clear_loaf()
+		g.wait_for_item()
+		await get_tree().process_frame
+	for i in 17:
+		var z=-2.85+i*.36
+		g.crumbs.sweep(Vector2(-6,z),Vector2(6,z))
+	assert(not g.crumbs.count() and g.crumbs.chips_on_board==0)
+	assert(g.jars.filled==1 and g.jars.loose.is_empty() and g.jars.unswept==0.)
+	run(.18)
+	await shot("jar-cap")
+	run(.9)
+	assert(g.jars.jars[1].root.visible and not g.jars.jars[0].food.visible)
+	g.reset_game()
+	print("JAR PASS: ten loaves at 8 and 18 mm by hand and all four machines, one full jar")
+
+func chip_count():
+	var n=g.crumbs.count()
+	for extra in g.crumbs.extras.values():n+=extra
+	return n
+
 func brush_test():
 	fifth_order()
 	g.sfx.muted=true
@@ -1241,6 +1285,10 @@ func brush_test():
 	assert(not g.brush.held and not g.carrying)
 	run(4.)
 	assert(g.state==g.IDLE and g.crumbs.count()>45 and g.shavings.is_empty())
+	assert(g.receipts.total==5 and g.receipts.slips.visible_instance_count==5)
+	var first_chips=chip_count()
+	assert(g.jars.unswept==g.jars.LOAF and first_chips==g.crumbs.chips_on_board)
+	print("JAR: ",first_chips," hand-cut crumbs for 1/10 jar")
 	var balance=g.money
 	await shot("crumbs")
 	var first=g.crumbs.mass.duplicate()
@@ -1254,12 +1302,15 @@ func brush_test():
 	assert(count>260 and g.shavings.is_empty())
 	for i in first.size():assert((first[i]&15)<=(g.crumbs.mass[i]&15))
 	var accumulated=g.crumbs.mass.duplicate()
+	var chips=chip_count()
+	g.jars.unswept=32*g.jars.LOAF
 	if full:
 		g.save()
 		g.clear_crumbs()
 		reload_progress()
 	run(3.)
 	assert(g.crumbs.mass==accumulated and g.crumbs.count()==count)
+	assert(chip_count()==chips and not g.jars.filled and g.jars.loose.is_empty())
 	await shot("crumbs-piled")
 	mouse(handle,true)
 	assert(g.brush.held)
@@ -1279,10 +1330,16 @@ func brush_test():
 	assert(g.money==balance and g.orders==5)
 	assert(not g.brush.held and g.brush.position.is_equal_approx(g.brush.HOME))
 	assert(g.crumbs.count()<count*.05 and g.shavings.is_empty())
+	var filled=g.jars.filled
+	var loose=g.jars.loose.duplicate()
+	assert(filled*g.jars.CAPACITY+loose.size()+roundi(g.jars.unswept)==32*g.jars.LOAF and filled==3)
+	assert(chip_count()==g.crumbs.chips_on_board and chip_count()<chips*.05)
+	assert(g.jars.shelf.size()==3)
+	run(1.7)
 	if full:
 		var cleaned=g.crumbs.mass.duplicate()
 		reload_progress()
-		assert(g.crumbs.mass==cleaned)
+		assert(g.crumbs.mass==cleaned and g.jars.filled==filled and g.jars.loose==loose)
 	await shot("brushed")
 	mouse(handle,true)
 	g.inbox.counter_in=.04
@@ -1296,6 +1353,7 @@ func brush_test():
 	assert(g.state==g.CUT)
 	g.reset_game()
 	assert(g.shavings.is_empty() and not g.crumbs.count())
+	assert(g.jars.filled==0 and g.jars.shelf.is_empty() and g.receipts.total==0)
 	print("BRUSH PASS: persistent piles beyond 260, fast sweeps, return, new order, pause and reset")
 
 func reel_test():
@@ -1574,6 +1632,8 @@ func rack_test():
 		g.drop_tag(g.tag_center())
 		assert(g.ticket.marks.count(true)==4)
 		run(2.2)
+	assert(g.jars.unswept==4*g.jars.LOAF)
+	print("JAR: ",g.crumbs.chips_on_board," rack-cut crumbs from four items for 4/10 jar")
 	g.reset_game()
 	print("RACK PASS: price, start, travel, resume, cascade, 8/12/14/18 mm and heel")
 
@@ -2004,6 +2064,7 @@ func start(scene):
 		get_tree().quit()
 		return
 	if "--brush" in OS.get_cmdline_user_args():
+		await jar_test()
 		await brush_test()
 		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 		get_tree().quit()
@@ -2108,6 +2169,7 @@ func start(scene):
 		var balance=g.money
 		reload_progress()
 		assert(g.state==g.ORDER and g.orders==1 and g.money==balance)
+		assert(g.receipts.total==1 and not g.receipts.pending)
 	else:
 		run(.58)
 		assert(g.state==g.MOVE and g.ticket.number==1)
@@ -2117,11 +2179,11 @@ func start(scene):
 		await shot("falling-slip")
 		run(0.305)
 		assert(g.state==g.MOVE and g.ticket.number==1)
-		assert(g.sfx.idx==(first_voice+6)%g.sfx.voices.size())
+		assert(g.sfx.voices[g.sfx.idx].stream==g.sfx.fx["clip"])
 		await shot("empty-slot")
 		run(0.15)
 		assert(g.state==g.ORDER and g.ticket.number==2)
-		assert(g.sfx.idx==(first_voice+7)%g.sfx.voices.size())
+		assert(g.sfx.idx==(first_voice+8)%g.sfx.voices.size())
 		await shot("next-ticket")
 	g.sfx.muted=false
 	run(0.10)
@@ -2457,6 +2519,7 @@ func start(scene):
 	await mirror_test()
 	await label_machine_test()
 	await pastry_test()
+	await jar_test()
 	await brush_test()
 	await gold_test()
 	await christmas_test()

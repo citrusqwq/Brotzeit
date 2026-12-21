@@ -11,6 +11,9 @@ var mass=PackedByteArray()
 # Pile size is capped for drawing. Keep the actual number of gold flakes
 # separately so compressing a pile or mixing colours cannot change its value.
 var gold_counts={}
+# Keep exact counts for merged chips even after their visible size saturates.
+var extras={}
+var chips_on_board=0
 var slots=PackedInt32Array()
 var occupied=PackedInt32Array()
 var palette
@@ -40,15 +43,20 @@ func count():
 func clear():
 	mass.fill(0)
 	gold_counts.clear()
+	extras.clear()
+	chips_on_board=0
 	occupied.clear()
 	multimesh.visible_instance_count=0
 
-func restore(data,saved_gold={}):
+func restore(data,saved_gold={},saved_extras={}):
 	clear()
 	if not data is PackedByteArray or data.size()!=CELLS:return
 	for i in CELLS:
 		if (data[i]&15)>0 and (data[i]>>4)<palette.size():
-			deposit(i,data[i],saved_gold.get(i,0) if data[i]>>4==game.GOLD_FLAKE else 0)
+			var flakes=saved_gold.get(i,0) if data[i]>>4==game.GOLD_FLAKE else 0
+			var chips=maxi(flakes,1+saved_extras.get(i,0))
+			chips_on_board+=chips
+			deposit(i,data[i],flakes,chips)
 
 func cell(p):
 	return Vector2i((p/STEP+OFFSET).floor())
@@ -63,10 +71,12 @@ func settle(pos,r,tint):
 			if q.x<0 or q.x>=WIDTH or q.y<0 or q.y>=HEIGHT:continue
 			var neighbour=q.y*WIDTH+q.x
 			if (mass[neighbour]&15)<(mass[i]&15):i=neighbour
+	chips_on_board+=1
 	deposit(i,(tint<<4)|clampi(roundi(r*120),1,5),1 if tint==game.GOLD_FLAKE else 0)
 
-func deposit(i,amount,flakes):
+func deposit(i,amount,flakes,chips=1):
 	var weight=amount&15
+	if chips>1 or mass[i]:extras[i]=extras.get(i,0)+chips-(0 if mass[i] else 1)
 	if mass[i]:
 		var old=mass[i]&15
 		if old==15 and not flakes:return
@@ -103,6 +113,7 @@ func remove(i):
 	var last=occupied[count()-1]
 	occupied.resize(count()-1)
 	mass[i]=0
+	extras.erase(i)
 	if last!=i:
 		occupied[slot]=last
 		slots[last]=slot
@@ -138,11 +149,14 @@ func push(center,d):
 			var target=p+d
 			var amount=mass[i]
 			var flakes=gold_counts.get(i,0)
+			var chips=1+extras.get(i,0)
 			if flakes:gold_counts.erase(i)
 			remove(i)
 			if target.x>=0 and target.x<WIDTH and target.y>=0 and target.y<HEIGHT:
-				deposit(target.y*WIDTH+target.x,amount,flakes)
+				deposit(target.y*WIDTH+target.x,amount,flakes,chips)
 				continue
+			game.jars.sweep(amount>>4,chips,chips_on_board)
+			chips_on_board-=chips
 			collected+=flakes
 			if game.shavings.size()<32:
 				var pos=(Vector2(p)+Vector2(.5,.5)-OFFSET)*STEP

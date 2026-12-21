@@ -128,6 +128,8 @@ var group
 var thickness=12
 var selection=-1
 var hatch
+var receipts
+var jars
 var motortime=0.0
 var grain_clock=0.0
 var stroke_dist=0.0
@@ -171,6 +173,12 @@ func _ready():
 	hatch=preload("res://hatch.gd").new()
 	add_child(hatch)
 	hatch.build(self)
+	receipts=preload("res://receipts.gd").new()
+	add_child(receipts)
+	receipts.build(self)
+	jars=preload("res://jars.gd").new()
+	add_child(jars)
+	jars.build(self)
 	dispenser=preload("res://dispenser.gd").new()
 	add_child(dispenser)
 	dispenser.build(self)
@@ -466,6 +474,9 @@ func save():
 	var cuts=[]
 	for i in cutn:cuts.append(pieces[i].b-pieces[i].a)
 	data.set_value("bakery","supply",supply.store())
+	data.set_value("bakery","receipts",receipts.history)
+	data.set_value("bakery","jars",jars.snapshot())
+	data.set_value("bakery","chip_extras",crumbs.extras)
 	data.set_value("bakery","crumbs",crumbs.mass)
 	data.set_value("bakery","gold_counts",crumbs.gold_counts)
 	data.set_value("bakery","gold_remainder",gold_remainder)
@@ -505,9 +516,11 @@ func restore():
 	pub_drinks=data.get_value("bakery","pub_drinks",0)
 	pub_serving=data.get_value("bakery","serving",{})
 	supply.restore(data.get_value("bakery","supply",{}),orders)
+	receipts.restore(data.get_value("bakery","receipts",[]),supply.completed_orders(),supply.batches)
 	toast_serving=data.get_value("bakery","toast",{})
 	if pub:pub.restore_serving(toast_serving if supply.status==Supply.TOAST else pub_serving)
-	clear_crumbs(data.get_value("bakery","crumbs",null),data.get_value("bakery","gold_counts",{}))
+	clear_crumbs(data.get_value("bakery","crumbs",null),data.get_value("bakery","gold_counts",{}),data.get_value("bakery","chip_extras",{}))
+	jars.restore(data.get_value("bakery","jars",{}))
 	gold_remainder=data.get_value("bakery","gold_remainder",0)
 	if gold_remainder>=FLAKES_PER_CENT:
 		var cents=floori(float(gold_remainder)/FLAKES_PER_CENT)
@@ -585,6 +598,8 @@ func reset_game():
 	if group:group.queue_free()
 	if shell_shadow:shell_shadow.queue_free()
 	clear_crumbs()
+	receipts.restore([],0,0)
+	jars.restore({})
 	gold_remainder=0
 	notes.clear()
 	ticket=Ticket.new()
@@ -859,6 +874,7 @@ func step_cut(quiet=false):
 	if type_id<Ticket.UNLOCK.size():
 		supply.record.slices+=blades+int(cutn==pieces.size()-1)
 	if cutn==pieces.size()-1:
+		if not quiet:jars.unswept+=jars.LOAF
 		go_bag()
 		if full_rack():phase=-Rack.SETTLE
 	else:match_ticket_width()
@@ -983,7 +999,9 @@ func drop_tag(at,automatic=false):
 	if supply.use_line(ticket):ticket.lines[ticket.row].slices=pieces.size()
 	money+=supply.accept(ticket,board_id==MIRROR and rng.randi_range(0,1)==1)
 	if not ticket.rejected:
-		if ticket.complete():orders+=1
+		if ticket.complete():
+			orders+=1
+			if not ticket.wholesale:receipts.file(false)
 		if type_id>=4:
 			found[type_id-4]+=1
 			next_odd=orders+(rng.randi_range(5,7) if supply.bulk_intro else rng.randi_range(2,4))
@@ -1021,6 +1039,7 @@ func dispatch_order(id):
 	if menu!=WAREHOUSE or id==loading_id():return
 	var job=supply.dispatch(id)
 	if job.is_empty():return
+	receipts.file(true)
 	money+=job.value
 	notice_age=0.
 	ui.hitboxes.clear()
@@ -1085,12 +1104,12 @@ func collect_gold(flakes):
 	gold_gain+=cents
 	gold_time=1.5
 
-func clear_crumbs(saved=null,saved_gold={}):
+func clear_crumbs(saved=null,saved_gold={},saved_extras={}):
 	gold_time=0.
 	gold_gain=0
 	for chip in shavings:chip.node.queue_free()
 	shavings.clear()
-	crumbs.restore(saved,saved_gold)
+	crumbs.restore(saved,saved_gold,saved_extras)
 
 func dust(dt):
 	for i in range(shavings.size()-1,-1,-1):
@@ -1234,6 +1253,7 @@ func frame_limit(focused):
 	if wake_time>0:return 60
 	if menu in [PUB,FINALE] and pub.stage in [pub.FLOWING,pub.SETTLING,pub.DRINKING]:return 60
 	if menu:return 24
+	if jars.timer>0. or jars.shower>0. or receipts.landing>0. or receipts.binding>0.:return 60
 	if brush.held or brush.returning>0 or carrying or peeling or playing:return 60
 	if state in [ENTER,SEAL,MOVE] or (state!=IDLE and receipt_age<.85):return 60
 	if state==CUT and (auto_cut() or raised>0 or key_target!=0):return 60
@@ -1288,6 +1308,8 @@ func advance(dt):
 			pub.update(dt)
 			if not auto_cut() and state not in [ORDER,BAG,LABEL,SEAL,MOVE]:return
 		elif menu!=WAREHOUSE or state not in [SEAL,MOVE]:return
+	receipts.advance(dt)
+	jars.advance(dt)
 	dispenser.advance(dt)
 	brush.advance(dt)
 	dust(dt)
