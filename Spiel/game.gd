@@ -303,7 +303,7 @@ func next_ticket():
 	if story_due():
 		return new_ticket(true,supply.order_size(rng))
 	if waiting:return inbox.pending.pop_front()
-	if serial==0 or inbox.counter_in<=0:return counter_ticket()
+	if serial==0 or supply.shipped<Arrivals.OPENING or inbox.counter_in<=0:return counter_ticket()
 	return Ticket.new()
 
 func issue_ticket():
@@ -333,10 +333,11 @@ func tick_orders(dt):
 	for old in gone:
 		if old.wholesale:inbox.defer_freight(rng)
 		nudge((localize("门店") if old.wholesale else localize("顾客"))+localize("取消了 #%04d")%old.number)
-	if state==IDLE and (story_due() or waiting):
+	# During the opening, print the next ticket on handoff without stacking tickets.
+	if state==IDLE and (story_due() or waiting or supply.shipped<Arrivals.OPENING):
 		issue_ticket()
 		return
-	if inbox.pending.size()<Arrivals.CAPACITY:
+	if supply.shipped>=Arrivals.OPENING and inbox.pending.size()<Arrivals.CAPACITY:
 		var incoming
 		if supply.bulk_intro and inbox.freight_in<=0 and not ticket.wholesale and not pending_delivery() and not story_due():
 			var qty=supply.order_size(rng)
@@ -344,7 +345,7 @@ func tick_orders(dt):
 				incoming=new_ticket(true,qty)
 				inbox.defer_freight(rng)
 		# Keep the introductory unlocks in order. New varieties print only once available.
-		var ready=supply.shipped>=14 or ticket.complete() or (not waiting and supply.shipped not in [4,7,9,11])
+		var ready=supply.shipped>=14 or (not waiting and (ticket.complete() or supply.shipped not in [7,9,11]))
 		if not incoming and inbox.counter_in<=0 and ready:
 			incoming=counter_ticket()
 		if incoming:

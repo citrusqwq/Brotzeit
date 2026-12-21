@@ -742,8 +742,8 @@ func shop(g):
 	line(Vector2(314,742),Vector2(325,747),HONEY,2.5)
 	text(localize("街区宣传"),373,735,22,PAPER,head)
 	for i in 3:pill(Rect2(512+i*25,723,20,7),HONEY if i<inbox.level else LOW,3)
-	var rate=localize(inbox.RATE_TEXT[inbox.level])
-	if inbox.cost()>0:rate+=" → "+localize(inbox.RATE_TEXT[inbox.level+1])
+	var rate=localize("约 %d 秒")%inbox.mean_time(inbox.COUNTER[inbox.level])
+	if inbox.cost()>0:rate+=" → "+localize("约 %d 秒")%inbox.mean_time(inbox.COUNTER[inbox.level+1])
 	text(localize("散客间隔  ")+rate+localize("    ·    供货同步提速"),373,768,17,MUTED,null,553)
 	if inbox.cost()>0:
 		button(Rect2(942,717,216,49),localize("宣传   ")+g.euros(inbox.cost()),"advertise",0,1 if g.money>=inbox.cost() else 4,17)

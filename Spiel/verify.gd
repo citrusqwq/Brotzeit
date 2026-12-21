@@ -546,6 +546,51 @@ func taproom_test():
 	print("TAPROOM PASS: foam, first-person lift, centred sips, camera reset, refill, count, overflow, score, arrivals, motor, return, reset")
 
 func arrivals_test():
+	var rng=RandomNumberGenerator.new()
+	rng.seed=46
+	var arrivals=g.Arrivals.new()
+	for i in 4:
+		var retail=arrivals.COUNTER[i]
+		var freight=arrivals.FREIGHT[i]
+		for j in 128:
+			arrivals.defer_counter(rng)
+			arrivals.defer_freight(rng)
+			assert(arrivals.counter_in>=retail.x and arrivals.counter_in<=retail.y)
+			assert(arrivals.freight_in>=freight.x and arrivals.freight_in<=freight.y)
+		arrivals.counter_in=arrivals.mean_time(retail)*.5
+		arrivals.freight_in=arrivals.mean_time(freight)*.5
+		arrivals.upgrade()
+		var tier=mini(i+1,3)
+		assert(arrivals.level==tier and is_equal_approx(arrivals.counter_in,[18.,14.,10.,7.][tier]*.5))
+		assert(is_equal_approx(arrivals.freight_in,[56.,42.,31.,22.][tier]*.5))
+	arrivals.restore({"level":0,"counter":37.,"freight":85.})
+	assert(arrivals.counter_in==22. and arrivals.freight_in==64.)
+	g.reset_game()
+	# A second timer can expire during the stamp. Never print past a pending unlock.
+	g.orders=8
+	g.supply.retail_orders=8
+	g.supply.shipped=8
+	g.ticket=g.counter_ticket()
+	g.wait_for_item()
+	g.tick_orders(23.)
+	assert(g.waiting and not g.waiting.special())
+	g.tick_orders(23.)
+	assert(g.inbox.pending.size()==1)
+	g.ticket.grade(g.ticket.item,[g.ticket.width],g.ticket.item,true,false,0)
+	g.supply.accept(g.ticket)
+	g.orders+=1
+	g.state=g.SEAL
+	g.tick_orders(.1)
+	assert(g.inbox.pending.size()==1)
+	g.issue_ticket()
+	g.tick_orders(.1)
+	assert(not g.waiting)
+	g.ticket.grade(g.ticket.item,[g.ticket.width],g.ticket.item,true,false,0)
+	g.supply.accept(g.ticket)
+	g.orders+=1
+	g.state=g.SEAL
+	g.tick_orders(.1)
+	assert(g.waiting and g.waiting.special())
 	g.reset_game()
 	g.orders=48
 	g.supply.retail_orders=48
@@ -1109,8 +1154,17 @@ func christmas_test():
 	assert(not g.garland.visible)
 	print("CHRISTMAS PASS: threefold weights, pastry bonus, sugar, catalog and migration")
 
-func gold_test():
+func fifth_order():
+	# The first regular idle window for sweeping is after the fifth bag.
 	g.reset_game()
+	g.supply.shipped=4
+	g.supply.retail_orders=4
+	g.orders=4
+	g.ticket=g.counter_ticket()
+	g.wait_for_item()
+
+func gold_test():
+	fifth_order()
 	g.sfx.muted=true
 	g.money=800
 	g.open_menu(3)
@@ -1132,7 +1186,7 @@ func gold_test():
 	for chip in g.shavings:assert(chip.tint==g.GOLD_FLAKE)
 	await shot("gold-cut")
 	run(5.)
-	assert(g.state==g.IDLE and g.supply.shipped==1 and g.money==48)
+	assert(g.state==g.IDLE and g.supply.shipped==5 and g.money==48)
 	var total=0
 	for i in g.crumbs.occupied:
 		assert(g.crumbs.mass[i]>>4==g.GOLD_FLAKE)
@@ -1181,7 +1235,7 @@ func gold_test():
 	print("GOLD PASS: ",total," flakes, ",swept," swept, value conserved on merge, switch and reload")
 
 func brush_test():
-	g.reset_game()
+	fifth_order()
 	g.sfx.muted=true
 	g.inbox.counter_in=100.
 	sample_order()
@@ -1225,7 +1279,7 @@ func brush_test():
 		run(.03)
 	mouse(Vector2(293,510),false)
 	run(.6)
-	assert(g.money==balance and g.orders==1)
+	assert(g.money==balance and g.orders==5)
 	assert(not g.brush.held and g.brush.position.is_equal_approx(g.brush.HOME))
 	assert(g.crumbs.count()<count*.05 and g.shavings.is_empty())
 	if full:
@@ -1240,6 +1294,7 @@ func brush_test():
 	g.open_menu(1)
 	assert(not g.brush.held and not g.brush.contact.visible)
 	g.open_menu(0)
+	g.choose(g.ticket.item)
 	run(1.)
 	assert(g.state==g.CUT)
 	g.reset_game()
@@ -2032,7 +2087,6 @@ func start(scene):
 	if full:
 		var balance=g.money
 		reload_progress()
-		next_counter()
 		assert(g.state==g.ORDER and g.orders==1 and g.money==balance)
 	else:
 		run(.58)
@@ -2046,7 +2100,6 @@ func start(scene):
 		assert(g.sfx.idx==(first_voice+6)%g.sfx.voices.size())
 		await shot("empty-slot")
 		run(0.15)
-		next_counter()
 		assert(g.state==g.ORDER and g.ticket.number==2)
 		assert(g.sfx.idx==(first_voice+7)%g.sfx.voices.size())
 		await shot("next-ticket")
@@ -2101,8 +2154,12 @@ func start(scene):
 			await shot("uneven")
 			if full:g.sfx.muted=true
 		else:run(1.0)
-		run(2.5)
-		next_counter()
+		run(1.35)
+		if index<5:
+			assert(g.state==g.ORDER and g.ticket.number==index+1 and not g.waiting)
+		else:
+			assert(g.state==g.IDLE and g.inbox.counter_in>0.)
+			next_counter()
 		await get_tree().process_frame
 	assert(g.orders==5 and g.state==g.ORDER and g.ticket.item==1)
 	if full:reload_progress()
