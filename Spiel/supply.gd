@@ -12,6 +12,8 @@ const COST=[3500,6500,12500,24000]
 enum { NOT_STARTED, RUNNING, SIGNED, ARCHIVED, TOAST, CREDITS }
 var record={"slices":0,"income":0,"gold":0,"partial":false}
 
+var play_seconds=0.0
+var partial_time=false
 var perfect_bags=0
 var returned_bags=0
 var cancelled_orders=0
@@ -182,13 +184,16 @@ func advance(seconds,loading_id=-1):
 	return finished
 
 func store():
-	return {"record":record,"perfect_bags":perfect_bags,"returned_bags":returned_bags,"cancelled_orders":cancelled_orders,
+	return {"record":record,"play_seconds":play_seconds,"partial_time":partial_time,
+		"perfect_bags":perfect_bags,"returned_bags":returned_bags,"cancelled_orders":cancelled_orders,
 		"partial_history":partial_history,"retail_orders":retail_orders,"shipped":shipped,"freight":freight,"jobs":jobs,"ready":ready,"level":level,"automatic":automatic,
 		"credit":credit,"batches":batches,"status":status,"last":last,"contract":contract,
 		"bulk_intro":bulk_intro,"started":started}
 
 func restore(data,old_count):
 	record=data.get("record",{"slices":0,"income":0,"gold":0,"partial":true})
+	play_seconds=data.get("play_seconds",0.0)
+	partial_time=data.get("partial_time",not data.has("play_seconds"))
 	perfect_bags=data.get("perfect_bags",0)
 	returned_bags=data.get("returned_bags",0)
 	cancelled_orders=data.get("cancelled_orders",0)

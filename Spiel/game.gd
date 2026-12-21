@@ -1296,8 +1296,12 @@ func advance(dt):
 	if not notes.is_empty():
 		notes[1]-=dt
 		if notes[1]<0:notes=[]
-	if menu in [0,WAREHOUSE,PUB]:produce(dt)
-	if menu in [0,WAREHOUSE,PUB]:tick_orders(dt)
+	if menu in [0,WAREHOUSE,PUB]:
+		# Follow the order clock from the opening letter to the final dispatch.
+		if supply.started and supply.status in [Supply.NOT_STARTED,Supply.RUNNING]:
+			supply.play_seconds+=dt
+		produce(dt)
+		tick_orders(dt)
 	if menu:
 		intro_time+=dt
 		if menu in [WAREHOUSE,VICTORY]:depot.update(dt)

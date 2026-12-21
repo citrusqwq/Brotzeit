@@ -777,11 +777,18 @@ func supply_scene_test():
 	g.supply.started=false
 	g.show_pending()
 	run(0.6)
+	assert(g.supply.play_seconds==0.)
 	await shot("opening")
 	if full:g.accept_letter()
 	else:click(Vector2(883,629))
 	assert(not g.menu and g.supply.started)
+	run(1.)
+	for paused in [1,2,g.STATS]:
+		g.open_menu(paused)
+		run(3.)
+	assert(is_equal_approx(g.supply.play_seconds,1.))
 	g.reset_game()
+	assert(g.supply.play_seconds==0. and not g.supply.partial_time)
 	g.next_odd=99999
 	g.orders=14
 	g.supply.retail_orders=14
@@ -971,7 +978,9 @@ func supply_scene_test():
 	if full:
 		g.save()
 		var done=g.supply.contract.done
+		var elapsed=g.supply.play_seconds
 		reload_progress()
+		assert(is_equal_approx(g.supply.play_seconds,elapsed) and not g.supply.partial_time)
 		assert(g.supply.contract.done==done and g.supply.status==g.Supply.RUNNING)
 	sample_order()
 	run(3.7)
@@ -988,6 +997,10 @@ func supply_scene_test():
 	g.produce(1100)
 	assert(not g.menu and g.supply.ready.size()==1 and g.supply.shipped==delivered and g.money==balance)
 	g.open_menu(g.WAREHOUSE)
+	var before_dispatch=g.supply.play_seconds
+	run(1.)
+	var finish_time=g.supply.play_seconds
+	assert(is_equal_approx(finish_time,before_dispatch+1.))
 	await shot("dispatch-final")
 	collect_batch()
 	assert(g.menu==g.VICTORY and g.money==balance+expected and g.supply.shipped==delivered+1000)
@@ -1039,6 +1052,7 @@ func supply_scene_test():
 	assert(g.supply.record.income==earned and g.supply.record.slices==slices)
 	assert(is_equal_approx(g.inbox.counter_in,timer))
 	assert(g.jars.filled==4 and g.jars.shelf.size()==3 and g.jars.fill_percent()==30)
+	assert(is_equal_approx(g.supply.play_seconds,finish_time))
 	await shot("credits")
 	if full:g.accept_letter()
 	else:click_control("accept")
@@ -1052,6 +1066,8 @@ func supply_scene_test():
 	assert(g.menu==g.PUB and g.pub.stage==g.pub.EMPTY)
 	g.open_menu(0)
 	g.produce(999.0)
+	run(1.)
+	assert(is_equal_approx(g.supply.play_seconds,finish_time))
 	assert(g.money==balance+expected)
 	# Two identical counter bags share one ticket even after the ending.
 	g.ticket=g.new_ticket(false,2)
@@ -1909,6 +1925,15 @@ func framing_test():
 		assert(left>82 and right<1358 and absf(left-(1440-right))<12 and bottom<892)
 
 func unit_test():
+	assert(g.ui.elapsed_text(59.99)=="00:00:59")
+	assert(g.ui.elapsed_text(3600.)=="01:00:00")
+	assert(g.ui.elapsed_text(360061.)=="100:01:01")
+	var legacy=g.Supply.new()
+	legacy.restore({},42)
+	assert(legacy.partial_time and legacy.play_seconds==0.)
+	legacy.play_seconds=12.5
+	legacy.restore(legacy.store(),42)
+	assert(legacy.partial_time and legacy.play_seconds==12.5)
 	g.wake_time=0
 	assert(g.frame_limit(false)==12)
 	g.open_menu(1)
@@ -2050,7 +2075,7 @@ func home_test():
 	assert(get_tree().current_scene==g)
 	assert(g.menu==g.HOME and not g.serial and not g.has_save)
 	run(5)
-	assert(not g.serial and not g.inbox.pending.size())
+	assert(not g.serial and not g.inbox.pending.size() and g.supply.play_seconds==0.)
 	await shot("home")
 	var lang=g.german
 	click(Vector2(1150 if lang else 1310,76))

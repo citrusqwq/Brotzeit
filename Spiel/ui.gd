@@ -249,10 +249,7 @@ func receipt_sheet(g):
 	text(subtitle(g,order.item),17,121,17,ink,head,137)
 	if order.patience>0:
 		var tint=fail if order.patience<=20 else accent
-		var clock=Vector2(168,114)
-		ring(clock,8,tint,1.8)
-		line(clock,clock+Vector2(0,-5),tint,1.8)
-		line(clock,clock+Vector2(4,2),tint,1.8)
+		clock_icon(Vector2(168,114),8,tint)
 		middle(clock_text(order.patience),211,121,18,tint,mono)
 	text(localize("切片厚度"),17,152,16,faint,head)
 	if order.qty>1:
@@ -342,6 +339,15 @@ func bread_drawer(g):
 
 func cross(at,c):
 	for i in [1,-1]:line(at+Vector2(-7,i*7),at+Vector2(7,-i*7),c,2.4)
+
+func clock_icon(p,r,tint):
+	ring(p,r,tint,r*.225)
+	line(p,p+Vector2(0,-.625)*r,tint,r*.225)
+	line(p,p+Vector2(.5,.25)*r,tint,r*.225)
+
+func elapsed_text(seconds):
+	var total=floori(seconds+.000001)
+	return "%02d:%02d:%02d"%[floori(total/3600.0),floori(total/60.0)%60,total%60]
 
 func clock_text(seconds):
 	var value=ceili(seconds)
@@ -1140,7 +1146,7 @@ func closing_credits(g):
 	text("Brotzeit",88,226,88,PAPER,logo)
 	text(localize("终于喝上了第一杯啤酒。" if g.pub_drinks==1 else "忙了一天，终于喝上了。"),96,289,26,LIGHT,head,548)
 	line(Vector2(96,344),Vector2(530,344),Color("ffffff55"),1)
-	var credits=[["烤面包","爸爸"],["收银兼接大单","妈妈"],["杀面包","你"],["游戏制作","xygong"],["游戏引擎","Godot Engine"]]
+	var credits=[["烤面包","爸爸"],["收银兼接大单","妈妈"],["杀面包","你"],["游戏制作","citrusqwq & Codex"],["游戏引擎","Godot Engine"]]
 	for i in credits.size():
 		var y=399+i*52
 		text(localize(credits[i][0]),97,y,19,MUTED,body,230)
@@ -1161,7 +1167,7 @@ func closing_receipt(g,x,y):
 		draw_colored_polygon(PackedVector2Array([Vector2(px,y+792),Vector2(px+8,y+802),Vector2(px+16,y+792)]),COUNTER_SLIP)
 	middle("Brotzeit",x+280,y+58,42,ink,logo)
 	middle(localize("下班小票"),x+280,y+92,20,red,head)
-	for h in [114,250,522,654]:
+	for h in [114,250,336,522,654]:
 		draw_dashed_line(Vector2(x+36,y+h),Vector2(x+524,y+h),rule,1.5,6)
 	line(Vector2(x+280,y+135),Vector2(x+280,y+229),rule,1)
 	var orders=localize("前台 %d 单  ·  供货 %d 单")%[s.retail_orders,s.batches]
@@ -1174,14 +1180,23 @@ func closing_receipt(g,x,y):
 		middle(str(totals[i][1]),cx,y+196,43,red,small,220)
 		middle(totals[i][2],cx,y+227,17,ink,body,225)
 
+	clock_icon(Vector2(x+55,y+293),13,red)
+	var missing=s.partial_time and s.play_seconds==0.
+	var timed_from_update=s.partial_time and not missing
+	var title=localize("通关用时")+(" *" if timed_from_update else "")
+	text(title,x+82,y+301,22,ink,head,210)
+	var duration=localize("未记录") if missing else elapsed_text(s.play_seconds)
+	var font=head if missing else mono
+	var size=fitted(duration,font,21 if missing else 33,216)
+	text(duration,x+520-font.get_string_size(duration,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x,y+302,size,red,font)
+
 	var count=0
 	for n in g.found:count+=n
 	var rows=[["切出的面包片",s.record.slices,s.record.partial],
-		["切过的奇怪东西",count,false],["扫走的金屑",s.record.gold,s.record.partial],
-		["退回重做",s.returned_bags,s.partial_history],["超时取消",s.cancelled_orders,s.partial_history],
+		["切过的奇怪东西",count,false],
 		["累计设备金收入",g.euros(s.record.income),s.record.partial]]
 	for i in rows.size():
-		var h=y+287+i*42
+		var h=y+383+i*54
 		var label=localize(rows[i][0])+(" *" if rows[i][2] else "")
 		text(label,x+40,h,20,ink,body,286)
 		var value=str(rows[i][1])
@@ -1194,7 +1209,7 @@ func closing_receipt(g,x,y):
 	draw_rect(Rect2(-111,-29,222,58),red,false,1)
 	middle(localize("准 予 下 班"),0,9,25,red,head,202)
 	draw_set_transform(Vector2.ZERO,0)
-	if s.record.partial or s.partial_history:
+	if s.record.partial or s.partial_history or timed_from_update:
 		middle(localize("* 从本次更新开始记录"),x+280,y+778,16,ink,body,460)
 
 func crumb_report(jars,x,y,ink,red):
