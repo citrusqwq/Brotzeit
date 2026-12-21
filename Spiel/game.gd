@@ -5,10 +5,10 @@ const PRICES=[[100,280,600],[150,300,500],[650,500,1000,1500],[600],[600,600]]
 const CUT_SECONDS=[0.,.42,.42,.23,.23]
 const LIFT_SECONDS=.18
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
-const TOOLS=["锯齿面包刀","木工手锯","钢架弓锯"]
-const GEAR_COST=[[],[0,150,550],[0,200,400,850,1200,800]]
-const CUT_POWER=[1.0,1.39,1.9]
-var owned_tools=[true,false,false]
+const TOOLS=["锯齿面包刀","木工手锯"]
+const GEAR_COST=[[],[0,150],[0,200,400,850,1200,800]]
+const CUT_POWER=[1.0,1.90]
+var owned_tools=[true,false]
 var owned_boards=initial_boards()
 var board_id=0
 
@@ -479,15 +479,23 @@ func restore():
 	var dispatch=data.get_value("bakery","dispatch",[])
 	var collection=data.get_value("bakery","collection",[])
 	if collection.size()==4:
-		owned_tools=collection[0];owned_boards=collection[1]
+		owned_tools=collection[0]
+		# Three-slot saves included the retired frame saw. Trade it for
+		# the hand saw and return any excess purchase cost only once.
+		if owned_tools.size()==3:
+			if owned_tools.pop_back():
+				money+=550 if owned_tools[1] else 550-GEAR_COST[1][1]
+				owned_tools[1]=true
+		owned_boards=collection[1]
 		while owned_boards.size()<BOARDS.size():owned_boards.append(false)
 		board_id=collection[2];reward_sound=collection[3]
 	else:
 		# Older saves purchased hand saws sequentially through upgrade slot zero.
-		owned_tools=[true,levels[0]>=1,levels[0]>=2]
+		owned_tools=[true,levels[0]>=1]
 		levels[0]=0
 		owned_boards=initial_boards()
 		board_id=0
+	if tool==2:tool=1 if owned_tools[1] else 0
 	select_board(board_id)
 	ticket=Ticket.new()
 	inbox=Arrivals.new()
@@ -514,7 +522,7 @@ func reset_game():
 	brush.reset()
 	supply=Supply.new();checkpoint=0.0;notice_age=0.0
 	supply.started=testmode
-	owned_tools=[true,false,false];owned_boards=initial_boards()
+	owned_tools=[true,false];owned_boards=initial_boards()
 	board_id=0;select_board(0);ui.category=0
 	levels=[0,0,0,0,0]
 	tool=0;labeling=false;next_odd=Ticket.FIRST_ODD;found=Ticket.discoveries()

@@ -841,20 +841,19 @@ func gear_button(g,i,r):
 		button(r,localize("解锁   ")+g.euros(cost),"gear",[category,i],1 if g.money>=cost else 4,17)
 
 func tool_collection(g):
-	for i in 3:
-		var x=276+300*i
+	for i in blades.size():
+		var x=276+452*i
 		var active=g.tool==i and not g.motor
-		pill(Rect2(x,294,288,453),INK,15)
-		pill(Rect2(x+9,303,270,208),Color("304749") if active else Color("2a3b4b"),11)
-		var tint=[Color("cc9965"),Color("e27a45"),Color("4fc4bc")][i]
+		pill(Rect2(x,294,436,453),INK,15)
+		pill(Rect2(x+10,304,416,232),Color("304749") if active else Color("2a3b4b"),11)
+		var tint=[Color("cc9965"),Color("e27a45")][i]
 		text("0%d"%(i+1),x+26,340,19,tint,mono)
-		draw_set_transform(Vector2(x+[127,137,141][i],403),-0.49)
-		draw_texture_rect(blades[i],Rect2(-144,-82,288,164),false)
+		draw_set_transform(Vector2(x+[194,208][i],417),-0.42)
+		draw_texture_rect(blades[i],Rect2(-207,-118,414,236),false)
 		draw_set_transform(Vector2.ZERO,0)
-		middle(localize(g.TOOLS[i]),x+144,565,24,PAPER,head)
-		middle((localize("基础切深   × %.2f")%g.CUT_POWER[i]).replace(".","," if g.german else "."),x+144,606,18,MUTED)
-		for j in 3:pill(Rect2(x+103+j*29,630,24,5),tint if j<=i else LOW,2)
-		gear_button(g,i,Rect2(x+22,671,244,52))
+		middle(localize(g.TOOLS[i]),x+218,581,24,PAPER,head)
+		middle((localize("基础切深   × %.2f")%g.CUT_POWER[i]).replace(".","," if g.german else "."),x+218,621,18,MUTED)
+		gear_button(g,i,Rect2(x+62,668,312,52))
 
 func board_collection(g):
 	for i in boards.size():

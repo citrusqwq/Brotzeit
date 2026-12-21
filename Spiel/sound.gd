@@ -74,7 +74,7 @@ func stroke(tool,item,hard,forward,distance,where,depth):
 	var take=(previous_grain+random.randi_range(1,4))%5
 	previous_grain=take
 	var speed=smoothstep(0.01,0.49,distance)
-	var pitch=[1.0,0.81,1.14][tool]*[1.0,1.06,0.95,0.89,1.0,0.94,1.04,1.16,.96][item]
+	var pitch=[1.0,0.81][tool]*[1.0,1.06,0.95,0.89,1.0,0.94,1.04,1.16,.96][item]
 	pitch*=lerpf(0.91,1.09,speed)*(1.14 if forward else 0.91)
 	var edge=smoothstep(0.20,0.5,absf(where))
 	var release=smoothstep(0.92,1.0,depth)

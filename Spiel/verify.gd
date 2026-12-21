@@ -1614,7 +1614,7 @@ func start(scene):
 	AudioServer.set_bus_mute(0,true)
 	g.sfx.muted=false
 	g.get_gear(2,1)
-	g.get_gear(1,2)
+	g.get_gear(1,1)
 	assert(g.board_id==0 and g.tool==0 and g.money==0)
 	g.notes=[]
 	g.open_menu(1)
@@ -1921,15 +1921,15 @@ func start(scene):
 	if full:
 		g.get_gear(2,1)
 		assert(g.motor and g.board_id==1)
-		g.get_gear(1,2)
+		g.get_gear(1,1)
 		g.get_gear(2,2)
 	else:
 		click(Vector2(497,150))
 		await shot("collection")
 		click(Vector2(720,236))
 		await shot("blades")
-		click(Vector2(1014,698))
-		assert(g.tool==2 and not g.motor)
+		click(Vector2(948,694))
+		assert(g.tool==1 and not g.motor)
 		await shot("equipped")
 		click(Vector2(1014,236))
 		await shot("boards")
@@ -1937,12 +1937,12 @@ func start(scene):
 		await shot("walnut")
 		assert(g.board_id==1)
 		click(Vector2(610,566))
-	assert(g.tool==2 and g.board_id==2 and g.money==1445)
+	assert(g.tool==1 and g.board_id==2 and g.money==1995)
 	g.get_gear(2,0)
 	g.get_gear(2,2)
 	g.get_gear(1,0)
-	g.get_gear(1,2)
-	assert(g.money==1445 and g.board_id==2 and g.tool==2)
+	g.get_gear(1,1)
+	assert(g.money==1995 and g.board_id==2 and g.tool==1)
 	g.open_menu(1)
 	await shot("pause")
 	if full:g.reward_sound=false
@@ -1953,8 +1953,8 @@ func start(scene):
 	if full:
 		g.tool=0;g.board_id=0;g.reward_sound=true;g.money=0
 		reload_progress()
-		assert(g.board_id==2 and g.tool==2 and not g.reward_sound and g.money==1445)
-		assert(g.owned_boards==[true,true,true,false,false,false] and g.owned_tools==[true,true,true])
+		assert(g.board_id==2 and g.tool==1 and not g.reward_sound and g.money==1995)
+		assert(g.owned_boards==[true,true,true,false,false,false] and g.owned_tools==[true,true])
 	if g.ticket.needs_choice():g.choose(0)
 	run(2.1)
 	assert(g.state==g.CUT)
@@ -1970,6 +1970,22 @@ func start(scene):
 	if full:
 		var old=ConfigFile.new()
 		assert(old.load(g.savefile)==OK)
+		# Test an equipped frame saw with and without a prior hand saw purchase.
+		for had_hand_saw in [false,true]:
+			var inventory=old.get_value("bakery","collection")
+			inventory[0]=[true,had_hand_saw,true]
+			old.set_value("bakery","collection",inventory)
+			var previous=old.get_value("bakery","shop")
+			previous[0]=100
+			previous[6]=2
+			old.set_value("bakery","shop",previous)
+			old.save(g.savefile)
+			reload_progress()
+			var expected=650 if had_hand_saw else 500
+			assert(g.tool==1 and g.owned_tools==[true,true] and g.money==expected)
+			g.save()
+			reload_progress()
+			assert(g.tool==1 and g.money==expected)
 		old.erase_section_key("bakery","collection")
 		old.erase_section_key("bakery","supply")
 		old.erase_section_key("bakery","dispatch")
@@ -1983,14 +1999,26 @@ func start(scene):
 		old.set_value("bakery","work",work)
 		old.save(g.savefile)
 		reload_progress()
-		assert(g.money==60 and g.owned_tools==[true,true,true] and g.tool==2 and g.levels[0]==0 and g.board_id==0)
+		assert(g.money==60 and g.owned_tools==[true,true] and g.tool==1 and g.levels[0]==0 and g.board_id==0)
 	g.reset_game()
-	assert(g.owned_tools==[true,false,false] and g.owned_boards==[true,false,false,false,false,false] and g.board_id==0)
-	g.get_gear(1,2)
+	assert(g.owned_tools==[true,false] and g.owned_boards==[true,false,false,false,false,false] and g.board_id==0)
+	g.get_gear(1,1)
 	assert(g.money==0 and g.tool==0)
 	g.money=550
 	g.get_gear(1,2)
-	assert(g.money==0 and g.tool==2 and not g.owned_tools[1])
+	assert(g.money==550 and g.tool==0 and not g.owned_tools[1])
+	g.get_gear(1,1)
+	assert(g.money==400 and g.tool==1 and g.owned_tools[1])
+	assert(g.tools.size()==2 and g.ui.blades.size()==2 and g.CUT_POWER==[1.0,1.90])
+	run(2.)
+	g.saw(11.2)
+	var hand_depth=g.progress
+	g.progress=0.
+	g.drag_z=0.
+	g.get_gear(1,0)
+	g.saw(11.2)
+	assert(g.progress>0 and is_equal_approx(hand_depth,g.progress*1.90))
+	print("HAND SAW PASS: two tools, price, depth and equipment")
 	g.reset_game()
 	g.sfx.muted=true
 	var before_print=g.sfx.idx

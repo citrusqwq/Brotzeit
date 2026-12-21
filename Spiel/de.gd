@@ -213,7 +213,6 @@ const TEXT={
 	"自动贴标机":"Etikettierer",
 	"锯齿面包刀":"Brotmesser",
 	"木工手锯":"Handsäge",
-	"钢架弓锯":"Bügelsäge",
 	"门店":"Filiale",
 	"顾客":"Kunde",
 	"取消了 #%04d":" storniert #%04d",

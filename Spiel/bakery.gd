@@ -462,7 +462,7 @@ func create_space():
 	matter.append(flake)
 	create_knife()
 	tools.append(knife)
-	create_saws()
+	create_hand_saw()
 	create_motor()
 	make_plastic()
 
@@ -770,47 +770,40 @@ func bar(p,y1,z1,y2,z2,w,m):
 	var o=box(p,Vector3(w,w,length+w*0.4),Vector3(0,(y1+y2)*0.5,(z1+z2)*0.5),m)
 	o.rotation.x=-atan2(y2-y1,z2-z1)
 
-func create_saws():
-	for arch in [false,true]:
-		var saw=node(self)
-		tools.append(saw)
-		var enamel=mat("19a4aa" if arch else "db4219",0.31,0.07)
-		var steel=mat("d3e2ea",0.32,0.24)
-		steel.cull_mode=BaseMaterial3D.CULL_DISABLED
-		steel.vertex_color_use_as_albedo=true
-		var m=mesh_data()
-		for side in [-1,1]:
-			var start=m[0].size()
-			for i in 83:
-				var u=i/82.0
-				var z=lerpf(-2.87,2.95,u)
-				var h=0.235 if arch else 0.39+u*0.60
-				for j in 4:
-					var v=[0.107*(i%2),0.14,h-0.045,h][j]
-					var b=[1.49,0.66,1.08,1.31][j]*(1.0+0.12*cos(u*18))
-					put(m,Vector3(side*(0.012 if j==0 else 0.042),v,z),Vector2(u,j/3.0),Color(b,b,b))
-					if i and j:join(m,start+(i-1)*4+j-1,4,side>0)
-		geo(saw,solid(m,steel),null)
-		if arch:
-			bar(saw,0.20,-2.83,1.09,-2.61,0.16,enamel)
-			bar(saw,1.09,-2.61,1.09,2.64,0.165,enamel)
-			bar(saw,1.09,2.64,0.17,2.90,0.18,enamel)
-			for z in [-2.84,2.88]:cylinder(saw,0.106,0.23,Vector3(0,0.18,z),gold,"x")
-		else:
-			bar(saw,0.40,-2.85,0.98,2.94,0.085,steel)
-		bar(saw,0.21,2.83,1.02,2.94,0.26,enamel)
-		bar(saw,1.02,2.94,1.02,3.83,0.225,enamel)
-		bar(saw,0.20,2.82,0.12,3.51,0.2,enamel)
-		var grip=cylinder(saw,0.153,0.92,Vector3(0,0.56,3.68),dark)
-		grip.rotation.x=0.335
-		for j in 6:
-			var mid=0.245+j*0.123
-			var ridge=cylinder(saw,0.158,0.039,Vector3(0,mid,3.49+mid*0.35),mat("324656",0.67))
-			ridge.rotation.x=0.335
-		for y in [0.12,1.02]:
-			ellipsoid(saw,Vector3(0.165,0.176,0.175),Vector3(0,y,3.52 if y<0.5 else 3.84),enamel)
-		for y in [0.36,0.61,0.86]:
-			cylinder(saw,0.054,0.282,Vector3(0,y,2.86),gold,"x")
+func create_hand_saw():
+	var saw=node(self)
+	tools.append(saw)
+	var enamel=mat("db4219",0.31,0.07)
+	var steel=mat("d3e2ea",0.32,0.24)
+	steel.cull_mode=BaseMaterial3D.CULL_DISABLED
+	steel.vertex_color_use_as_albedo=true
+	var m=mesh_data()
+	for side in [-1,1]:
+		var start=m[0].size()
+		for i in 83:
+			var u=i/82.0
+			var z=lerpf(-2.87,2.95,u)
+			var h=0.39+u*0.60
+			for j in 4:
+				var v=[0.107*(i%2),0.14,h-0.045,h][j]
+				var b=[1.49,0.66,1.08,1.31][j]*(1.0+0.12*cos(u*18))
+				put(m,Vector3(side*(0.012 if j==0 else 0.042),v,z),Vector2(u,j/3.0),Color(b,b,b))
+				if i and j:join(m,start+(i-1)*4+j-1,4,side>0)
+	geo(saw,solid(m,steel),null)
+	bar(saw,0.40,-2.85,0.98,2.94,0.085,steel)
+	bar(saw,0.21,2.83,1.02,2.94,0.26,enamel)
+	bar(saw,1.02,2.94,1.02,3.83,0.225,enamel)
+	bar(saw,0.20,2.82,0.12,3.51,0.2,enamel)
+	var grip=cylinder(saw,0.153,0.92,Vector3(0,0.56,3.68),dark)
+	grip.rotation.x=0.335
+	for j in 6:
+		var mid=0.245+j*0.123
+		var ridge=cylinder(saw,0.158,0.039,Vector3(0,mid,3.49+mid*0.35),mat("324656",0.67))
+		ridge.rotation.x=0.335
+	for y in [0.12,1.02]:
+		ellipsoid(saw,Vector3(0.165,0.176,0.175),Vector3(0,y,3.52 if y<0.5 else 3.84),enamel)
+	for y in [0.36,0.61,0.86]:
+		cylinder(saw,0.054,0.282,Vector3(0,y,2.86),gold,"x")
 
 func create_motor():
 	machine_base=node(self)
