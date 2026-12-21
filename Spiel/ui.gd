@@ -693,9 +693,9 @@ func pause_panel(g):
 
 func shop(g):
 	pill(Rect2(236,85,968,730),PANEL,20,true)
-	var tabs=[2,3,g.GEAR,g.STATS]
+	var tabs=[2,g.GEAR,3,g.STATS]
 	for i in tabs.size():
-		button(Rect2(275+145*i,120,137,54),[localize("升级工坊"),localize("面包图鉴"),localize("工具图鉴"),localize("经营统计")][i],"menu",tabs[i],1 if g.menu==tabs[i] else 4,20)
+		button(Rect2(275+145*i,120,137,54),[localize("升级工坊"),localize("工具图鉴"),localize("面包图鉴"),localize("经营统计")][i],"menu",tabs[i],1 if g.menu==tabs[i] else 4,20)
 	text(localize("设备金"),877,154,17,MUTED)
 	text(g.euros(g.money),957,157,27,HONEY,small,153)
 	var hot=tap(Rect2(1115,119,56,56),"menu",0)
@@ -819,11 +819,16 @@ func food_collection(g):
 			middle("?",x+84,689,48,LOW,logo)
 			middle(localize("尚未发现"),x+84,729,16,MUTED)
 
-func gear_card(g,kind,i,y,texture,title,first,second):
+func gear_order(costs):
+	var ids=range(costs.size())
+	ids.sort_custom(func(a,b):return costs[a]<costs[b] or (costs[a]==costs[b] and a<b))
+	return ids
+
+func gear_card(g,kind,i,column,y,texture,title,first,second):
 	var knife=kind==1
 	var owned=g.owned_tools[i] if knife else g.owned_boards[i]
 	var active=(g.tool==i and not g.motor) if knife else g.board_id==i
-	var x=276+225*i
+	var x=276+225*column
 	var cx=x+106
 	pill(Rect2(x,y,213,242),Color("203f42") if active else INK,13)
 	draw_texture_rect(texture,Rect2(x+12,y+2,189,107),false)
@@ -842,19 +847,23 @@ func gear_card(g,kind,i,y,texture,title,first,second):
 
 func gear_collection(g):
 	collection_heading("刀具",236,g.owned_tools.count(true),blades.size())
-	for i in blades.size():
+	var knives=gear_order(g.GEAR_COST[1])
+	for column in knives.size():
+		var i=knives[column]
 		var first=localize("按住连续切片")
 		var second=localize("碎屑 ×3")
 		if i!=g.CHAINSAW:
 			first=(localize("基础切深   × %.2f")%g.CUT_POWER[i]).replace(".","," if g.german else ".")
 			second=localize("一次最多切 5 片") if i==g.ACCORDION else ""
-		gear_card(g,1,i,250,blades[i],g.TOOLS[i],first,second)
+		gear_card(g,1,i,column,250,blades[i],g.TOOLS[i],first,second)
 	collection_heading("砧板",530,g.owned_boards.count(true),boards.size())
-	for i in boards.size():
+	var mats=gear_order(g.GEAR_COST[2])
+	for column in mats.size():
+		var i=mats[column]
 		var first=localize(["浅色枫木","切片掉落黄金屑","同款还差至少 2 袋","年轮蛋糕、圣诞果干面包"][i])
 		var second=localize(["","扫出 %d 粒得 %s","50% 概率多装 1 袋","更常出现 · 收入 ×2"][i])
 		if i==g.GOLD_BOARD:second=second%[g.FLAKES_PER_CENT,g.euros(1)]
-		gear_card(g,2,i,544,boards[i],g.BOARDS[i],first,second)
+		gear_card(g,2,i,column,544,boards[i],g.BOARDS[i],first,second)
 
 func hit(at):
 	var g=game
