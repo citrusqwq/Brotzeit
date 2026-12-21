@@ -630,6 +630,7 @@ func begin(id,slide,resume_mm=0):
 	selection=id
 	slash.age=slash.FLASH
 	slash.air_finish=false
+	slash.hold=0.
 	if katana():thickness=ticket.width
 	stroke_dist=0.0;grain_clock=0.0
 	drawer_open=false;drawer_amount=0.0;peeling=false;picked_tag=-1
@@ -719,6 +720,7 @@ func choose(id):
 	if shell_shadow:shell_shadow.queue_free()
 	machine_running=false
 	begin(id,true)
+	if katana():slash.hold=slash.READY_TIME
 	save()
 
 func start_motor():
@@ -1390,7 +1392,8 @@ func advance(dt):
 	receipt_age+=dt
 	var previous=phase
 	if slash.age<slash.FLASH:slash.age+=dt
-	phase+=dt
+	if state==ENTER and not katana():slash.hold=0.
+	phase+=slash.fall_delta(dt) if state==ENTER else dt
 	if state in [SEAL,MOVE]:stamped+=dt
 	var opening=drawer_open and not brush.held and can_choose() and receipt_age>0.44
 	drawer_amount=move_toward(drawer_amount,1.0 if opening else 0.0,dt*5.4)

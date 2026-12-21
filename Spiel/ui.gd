@@ -401,6 +401,7 @@ func order_counts(s,x,y,width):
 
 func header(g):
 	draw_texture_rect(topfade,Rect2(0,0,1440,208),false)
+	if g.state in [g.ENTER,g.CUT,g.BAG]:g.slash.draw(self)
 	receipt(g)
 	dispatch(g)
 	if g.group:
@@ -640,7 +641,6 @@ func _draw():
 	elif g.menu==g.BRIEF:
 		brief(g)
 	else:
-		if g.state in [g.ENTER,g.CUT,g.BAG]:g.slash.draw(self)
 		header(g)
 		footer(g)
 		if g.state==g.LABEL:peel(g)
@@ -889,16 +889,12 @@ func statistics(g):
 			var value="%d %s"%[row[1],order_unit(g,i,row[1])]
 			var w=head.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
 			text(value,x+428-w,y+38,21,HONEY if i==1 and j==0 else PAPER,head)
-	var earned=g.medals.earned.has(7)
-	pill(Rect2(278,606,588,92),INK,13)
-	pins.medal(self,7,Vector2(326,652),32,earned)
-	text(localize("面包忍者"),374,644,21,HONEY if earned else MUTED,head,285)
-	text(localize("用武士刀在落地前切完一整条"),374,675,17,LIGHT,body,465)
-	var count="× %d"%s.air_cuts if earned else localize("尚未解锁")
-	middle(count,788,643,19,HONEY if earned else MUTED,head,129)
-	pill(Rect2(878,606,286,92),INK,13)
-	middle(localize("面包屑共装满 %d 罐")%g.jars.filled,1021,644,18,HONEY,head,266)
-	middle(localize("当前这罐")+"  %d%%"%g.jars.fill_percent(),1021,675,17,LIGHT,body,266)
+	pill(Rect2(278,600,886,108),INK,13)
+	crumb_icon(299,603,Color("543626"),Color("c14a39"))
+	text(localize("面包屑共装满 %d 罐")%g.jars.filled,393,662,22,HONEY,head,314)
+	text(localize("当前这罐"),732,646,18,LIGHT,head)
+	middle("%d%%"%g.jars.fill_percent(),1102,646,20,PAPER,mono,70)
+	crumb_meter(g.jars,732,666,41,LOW,HONEY)
 	text(localize("生产线按各品种的样袋评分，逐袋计入统计。"),278,737,17,MUTED,null,880)
 	if s.partial_history:
 		text(localize("旧存档的满分、退回和取消次数从更新后开始记录。"),278,763,17,MUTED)
@@ -1309,7 +1305,7 @@ func closing_receipt(g,x,y):
 	if s.record.partial or s.partial_history or timed_from_update:
 		middle(localize("* 从本次更新开始记录"),x+280,y+778,16,ink,body,460)
 
-func crumb_report(jars,x,y,ink,red):
+func crumb_icon(x,y,ink,red):
 	# A printed version of the red-lidded jar on the workbench.
 	pill(Rect2(x+12,y+11,48,20),ink,4)
 	pill(Rect2(x+15,y+14,42,20),COUNTER_SLIP,3)
@@ -1322,14 +1318,20 @@ func crumb_report(jars,x,y,ink,red):
 	line(Vector2(x+10,y+10),Vector2(x+62,y+10),Color("f7c77f"))
 	draw_circle(Vector2(x+36,y+60),19,COUNTER_SLIP,true,-1,true)
 	ear(Vector2(x+37,y+62),.82,ink)
+
+func crumb_report(jars,x,y,ink,red):
+	crumb_icon(x,y,ink,red)
 	# Count all sealed jars, including those no longer on the shelf.
 	text(localize("面包屑共装满 %d 罐")%jars.filled,x+96,y+34,25,ink,head,382)
 	text(localize("当前这罐"),x+96,y+69,18,ink,body)
 	var percent="%d%%"%jars.fill_percent()
 	text(percent,x+480-small.get_string_size(percent,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x,y+69,20,red,small)
+	crumb_meter(jars,x+96,y+81,39,Color("e4d3b2"),red)
+
+func crumb_meter(jars,x,y,step,empty,filled):
 	var progress=float(jars.loose.size())/jars.CAPACITY
 	for i in 10:
-		var r=Rect2(x+96+i*39,y+81,33,8)
-		pill(r,Color("e4d3b2"),2)
+		var r=Rect2(x+i*step,y,step-6,8)
+		pill(r,empty,2)
 		r.size.x*=clampf(progress*10-i,0.,1.)
-		if r.size.x>0:pill(r,red,2)
+		if r.size.x>0:pill(r,filled,2)

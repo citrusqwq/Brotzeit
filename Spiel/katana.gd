@@ -4,6 +4,9 @@ extends RefCounted
 # swipe crosses both edges between two consecutive mouse samples.
 const TRAVEL=42.
 const FLASH=.32
+const READY_TIME=.30
+const HIT_STOP=.18
+var hold=0.
 var anchor=Vector2.ZERO
 var stroke=Vector2.ZERO
 var center=Vector2.ZERO
@@ -76,15 +79,24 @@ func swipe(g,to):
 		strike(g,stroke)
 	anchor=to
 
+# Only the incoming loaf pauses. The sword, cut pieces and order clock keep moving.
+func fall_delta(dt):
+	var held=minf(hold,dt)
+	hold-=held
+	return dt-held
+
 func strike(g,dir):
 	center=point(g,.5)
 	direction=dir
 	age=0.
 	aerial=g.state==g.ENTER and g.phase<g.DROP_TIME
+	# Aim at the visible lower crust while the centre is still under the HUD.
+	if aerial:center.y+=clampf(135.-center.y,0.,72.)
 	g.ticket.patience=-1
 	g.drawer_open=false
 	g.sfx.play("slash",1.15 if g.cutn else .94,-3,true)
 	g.step_cut()
+	hold=HIT_STOP if aerial and g.state==g.ENTER else 0.
 
 func pose(g):
 	var sword=g.tools[g.KATANA]
