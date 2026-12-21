@@ -37,9 +37,9 @@ scene.render.image_settings.quality = 97
 scene.render.filepath = str(art / "title_scene.webp" if final else root / "local" / "title_scene.png")
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Medium High Contrast"
-scene.view_settings.exposure = .22
+scene.view_settings.exposure = -.32
 scene.world = bpy.data.worlds.new("Sky")
-scene.world.color = (.55,.57,.60)
+scene.world.color = (.125,.194,.295)
 
 def rgb(h):
     return [pow(i / 255,2.2) for i in bytes.fromhex(h)] + [1.]
@@ -133,22 +133,39 @@ def mesh(name,verts,faces,materials,indices=None,uv=None):
 def aim(o,pt):
     o.rotation_euler=(Vector(pt)-o.location).to_track_quat("-Z","Y").to_euler()
 
-# Match bakery.gd daylight(). Godot Y is up and +Z points toward the player.
-def sunlight(direction,energy,angle,color):
-    x,y,z=direction
-    bpy.ops.object.light_add(type="SUN",location=(x,-z,y))
+# Narrow pools of light keep the late shift confined to the board.
+def spot(loc,target,energy,cone,blend,radius,color):
+    bpy.ops.object.light_add(type="SPOT",location=loc)
     light=bpy.context.object
-    aim(light,(0,0,0))
+    aim(light,target)
     light.data.energy=energy
-    light.data.angle=math.radians(angle)
+    light.data.spot_size=math.radians(cone)
+    light.data.spot_blend=blend
+    light.data.shadow_soft_size=radius
     light.data.color=rgb(color)[:3]
 
 bpy.ops.object.camera_add(location=(0,-6.45,8.35))
 cam=scene.camera=bpy.context.object
 aim(cam,(0,0,.44))
 cam.data.lens=39
-sunlight((-5,9,-3),3.5,18,"ffe7cc")
-sunlight((3,5,6),1.04,20,"e3eeff")
+spot((-3.9,3.8,5.3),(1.6,0,.4),3220,78,.82,.13,"96d4ff")
+spot((-.4,-3.6,3.9),(1.85,-.8,.85),390,51,.93,.58,"ffefd8")
+spot((4.8,1.8,2.7),(2.3,.15,1.),195,72,.8,.26,"ff5334")
+spot((5.,-3.1,2.4),(3.3,-1.15,.42),48,55,1.,.51,"bad5ff")
+# Cast oblique stripes across the counter from outside the shot.
+for i in range(-4,5):
+    x=-2.08-.31*i
+    y=2.22-.26*i
+    slat=box((x,y,3.2),(7,.192,.018),None,angle=-.87)
+    slat.visible_camera=False
+# A narrow strip reflected by the blade, invisible to the camera.
+strip=box((1.67,.43,3.8),(.44,3.,.01),None,angle=-.32)
+strip.visible_camera=strip.visible_diffuse=strip.visible_shadow=False
+glint=paint("Strip reflection","c9edff")
+bsdf=glint.node_tree.nodes.get("Principled BSDF")
+bsdf.inputs["Emission Color"].default_value=rgb("d1f6ff")
+bsdf.inputs["Emission Strength"].default_value=8.
+strip.data.materials.append(glint)
 box((0,0,-.25),(22,18,.48),stone,.042)
 # Worktop with a maple board and cutting groove.
 def local(origin,angle,p):
@@ -160,7 +177,7 @@ box(base,(5.87,3.91,.307),board,.104,a)
 for sign in [-1,1]:
     box(local(base,a,(0,sign*1.76,.152)),(5.47,.018,.004),oak,.001,a)
     box(local(base,a,(sign*2.73,0,.152)),(.018,3.52,.004),oak,.001,a)
-# A single continuous dome, cut at four planes. Rings on the cut faces expose
+# A single continuous dome, cut at three planes. Rings on the cut faces expose
 # a narrow caramelised rim around the rye crumb.
 def section(start,end,loc,angle,lean):
     v=[];uv=[];f=[];ids=[]
@@ -215,7 +232,6 @@ section(-.068,1.,(2.23,.50),-.49,0)
 section(-.188,-.094,(2.13,.355),-.49,.11)
 section(-.308,-.214,(1.92,.124),-.49,.26)
 section(-.428,-.334,(1.56,-.155),-.46,.48)
-section(-.58,-.47,(.37,-1.302),.18,pi/2)
 # Steel serrated bread knife with an oiled walnut handle and brass rivets.
 handle=paint("Knife handle","6c3420",.3,0,"maple.webp",relief=.012)
 ka=.226
