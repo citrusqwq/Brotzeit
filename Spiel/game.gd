@@ -1,8 +1,10 @@
 extends "res://bakery.gd"
 
 enum { CUT, BAG, LABEL, SEAL, MOVE, ENTER, ORDER, IDLE }
-const PRICES=[[100,280,600],[150,300,500],[650,500,1000,1500],[600],[600,600]]
-const CUT_SECONDS=[0.,.42,.42,.23,.23]
+const PRICES=[[100,280,600],[150,300,500],[650,500,1000,1500,3000],[600],[600,600]]
+const Rack=preload("res://rack.gd")
+var rack
+const CUT_SECONDS=[0.,.42,.42,.23,.23,Rack.CUT_TIME]
 const LIFT_SECONDS=.18
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
 const TOOLS=["锯齿面包刀","木工手锯","手风琴刀","面包毁灭者"]
@@ -155,6 +157,9 @@ func _ready():
 	get_viewport().size_changed.connect(fit_render_scale)
 	fit_render_scale()
 	create_space()
+	rack=Rack.new()
+	add_child(rack)
+	rack.build(self)
 	crumbs=preload("res://crumbs.gd").new()
 	add_child(crumbs)
 	crumbs.build(self)
@@ -726,13 +731,19 @@ func toggle(i):
 func auto_cut():return levels[2]>0 and motor and machine_running
 
 func twin_motor():
-	return motor and levels[2]>=4
+	return motor and levels[2]==4
+
+func full_rack():
+	return motor and levels[2]==5
 
 func paired_cut():
 	# Never cut the heel. Finish a partially sawn off-size slice on its own.
 	return twin_motor() and thickness==ticket.width and cutn+2<pieces.size()
 
 func blade_count():
+	if full_rack() and state==CUT:
+		# An off-size cut already started by hand must finish on its own.
+		return pieces.size()-cutn-1 if thickness==ticket.width else 1
 	if tool==ACCORDION and not motor and state==CUT:
 		return mini(5,pieces.size()-cutn-1)
 	return 2 if paired_cut() else 1
@@ -743,6 +754,22 @@ func chainsaw():
 func stop_chain():
 	chain_age=0.
 	if is_instance_valid(sfx):sfx.chain_stop()
+
+func drive_rack(dt):
+	var before=progress
+	progress=minf(1.,progress+dt/Rack.CUT_TIME)
+	if before==0. or (before<.32 and progress>=.32) or (before<.60 and progress>=.60):
+		sfx.play("motor",.89+.65*progress,-5.,true)
+	if before<Rack.CONTACT and progress>=Rack.CONTACT:
+		sfx.play("clip",.59,0.,true)
+		sfx.play("land0",.82,-9.,true)
+	# Spread the shavings over the stroke, not all on the impact frame.
+	for tick in 8:
+		var mark=.2+tick*.08
+		if before<mark and progress>=mark:
+			for i in blade_count():
+				spawn_crumbs(2,blade_x(i),maxf(.14,cut_height(pieces[cutn+i].b)*(1.-mark/Rack.CONTACT)))
+	if progress>=1.:step_cut()
 
 func drive_chain(dt):
 	if chain_age==0.:
@@ -778,10 +805,10 @@ func go_bag():
 	bag_age=0.
 
 func needs_bag():
-	return state==BAG and not bag_ready and not robot
+	return state==BAG and phase>=0. and not bag_ready and not robot
 
 func prepare_bag():
-	if state!=BAG or bag_ready:return
+	if state!=BAG or bag_ready or phase<0.:return
 	bag_ready=true
 	if robot:sfx.play("motor",1.33,-16)
 	sfx.play("film",1.33 if robot else .91,-5)
@@ -794,12 +821,17 @@ func step_cut(quiet=false):
 	progress=0.0
 	raised=1.0
 	for i in blades:
-		if not quiet:spawn_crumbs(12,blade_x(),0.28)
+		if not quiet:spawn_crumbs(2 if full_rack() else 12,blade_x(),.28)
 		separate_slice()
+		if full_rack():
+			var it=pieces[cutn-1]
+			it.delay=.24*i/maxi(1,blades-1)
+			it.speed=1.44
 	if not quiet and reward_sound:sfx.reward(cutn,auto_cut(),board_id==CHRISTMAS)
 	key_target=0.0
 	if cutn==pieces.size()-1:
 		go_bag()
+		if full_rack():phase=-Rack.SETTLE
 	else:match_ticket_width()
 	if not quiet:save()
 
@@ -1063,19 +1095,23 @@ func set_pieces(dt,snap=false):
 	var lowest=0.0
 	var slide_gap=0.028*t
 	var last_blade=cutn+blade_count()-1
+	# Open fine seams under the descending knives before the slices tip over.
+	var kerf=.012*smoothstep(.22,Rack.CONTACT,progress) if full_rack() else 0.
 	for i in range(pieces.size()-1,-1,-1):
 		var it=pieces[i]
 		var pos=it.a*U
 		var node3=it.obj
 		if state==CUT and i>=cutn:
 			var depth=smoothstep(0.08,1.0,progress) if i<=last_blade else 0.
+			pos-=maxi(0,last_blade+1-i)*kerf
 			node3.rotation.z=depth*0.044
 			if i<pieces.size()-1:it.right.visible=depth>0.005
 		if i<cutn:
 			# A slice pivots about the lower crust. Its neighbour determines where it can lean.
 			var limit=1.525 if i==0 else 1.035*exp(-0.32*(i-1))+0.053
 			if snap:it.fall=limit
-			if it.fall<limit:
+			if it.get("delay",0.)>0.:it.delay-=dt
+			elif it.fall<limit:
 				it.speed+=dt*(4.4+16*sin(it.fall))
 				it.fall=minf(limit,it.fall+dt*it.speed)
 			var angle=it.fall*(1-t)
@@ -1108,7 +1144,11 @@ func sync_tool(dt):
 	if chain_age>0. and (not chainsaw() or not (playing or carrying)):stop_chain()
 	for i in tools.size():tools[i].visible=i==tool and not motor and state==CUT
 	knife=tools[tool]
-	machine_base.visible=motor and state==CUT
+	machine_base.visible=motor and not full_rack() and state==CUT
+	rack.visible=full_rack() and state==CUT
+	if rack.visible:
+		rack.pose(self)
+		return
 	if state!=CUT:return
 	var x=blade_x()
 	var h=cut_height(pieces[cutn].b)+0.095
@@ -1239,6 +1279,7 @@ func advance(dt):
 		if raised>0:
 			raised=maxf(0.0,raised-dt/(0.14 if not auto_cut() else LIFT_SECONDS))
 			drag_z*=exp(-dt*12.0)
+		elif auto_cut() and full_rack():drive_rack(dt)
 		elif auto_cut():
 			progress+=dt/CUT_SECONDS[levels[2]]
 			if motortime<0:

@@ -1384,6 +1384,81 @@ func mirror_test():
 	g.reset_game()
 	print("MIRROR PASS: shop, mixed recipes, save, copy, miss, rejection and belt")
 
+func rack_test():
+	g.reset_game()
+	g.sfx.muted=true
+	g.money=2999
+	g.levels[2]=4
+	g.buy(2)
+	assert(g.price(2)==3000 and g.levels[2]==4 and g.money==2999)
+	g.money+=1
+	g.open_menu(2)
+	await shot("rack-price")
+	if full:g.buy(2)
+	else:click(Vector2(1024,441))
+	assert(g.money==0 and g.price(2)<0 and g.levels[2]==5)
+	g.notes=[]
+	await shot("rack-shop")
+	g.open_menu(0)
+	g.get_gear(2,0)
+	g.supply.shipped=16
+	g.inbox.counter_in=100.
+	for spec in [[1,12],[0,8],[6,18],[g.STOLLEN,14]]:
+		var id=spec[0]
+		var width=spec[1]
+		if id==g.STOLLEN:
+			g.money+=1000
+			g.get_gear(2,g.CHRISTMAS)
+		g.ticket=g.new_ticket(false,1)
+		g.ticket.item=id
+		g.ticket.width=width
+		g.ticket.lines=[g.ticket.entry(id,width,1)]
+		g.wait_for_item()
+		if g.ticket.needs_choice():g.choose(id)
+		run(2.)
+		assert(g.state==g.CUT and g.rack.visible and not g.machine_base.visible and not g.auto_cut())
+		var cuts=g.pieces.size()-1
+		assert(g.blade_count()==cuts and g.thickness==width)
+		for j in g.rack.blades.size():
+			assert(g.rack.blades[j].visible==(j<cuts))
+			if j<cuts:assert(is_equal_approx(g.rack.blades[j].position.x,g.blade_x(j)))
+		if id==1:
+			g.toggle(2)
+			assert(not g.rack.visible and g.knife.visible)
+			g.toggle(2)
+			await shot("rack-start")
+			if full:g.start_motor()
+			else:click_control("start")
+		else:g.start_motor()
+		run(.45)
+		assert(g.cutn==0 and g.auto_cut() and g.rack.bridge.position.y<g.H[id])
+		if id==1:
+			await shot("rack-cut")
+			if full:
+				g.save()
+				reload_progress()
+				assert(g.auto_cut() and g.progress>.39 and g.progress<.43)
+		if id==g.STOLLEN:await shot("rack-stollen")
+		run(.38)
+		assert(g.rack.bridge.position.y<.1)
+		if id==1:await shot("rack-down")
+		run(.50)
+		assert(g.state==g.BAG and not g.needs_bag() and g.cutn==cuts and not g.rack.visible)
+		assert(g.pieces[0].fall>g.pieces[cuts-1].fall)
+		if id==1:await shot("rack-fall")
+		run(.22)
+		assert(g.needs_bag())
+		if id==1:await shot("rack-finished")
+		g.prepare_bag()
+		g.pull(500)
+		run(.7)
+		g.pick_tag(id)
+		g.drop_tag(g.tag_center())
+		assert(g.ticket.marks.count(true)==4)
+		run(2.2)
+	g.reset_game()
+	print("RACK PASS: price, start, travel, resume, cascade, 8/12/14/18 mm and heel")
+
 func twin_test():
 	g.reset_game()
 	g.sfx.muted=true
@@ -1394,7 +1469,7 @@ func twin_test():
 	g.open_menu(2)
 	await shot("twin-price")
 	g.buy(2)
-	assert(g.levels[2]==4 and g.money==0 and g.price(2)<0)
+	assert(g.levels[2]==4 and g.money==0 and g.price(2)==3000)
 	g.open_menu(0)
 	g.supply.shipped=16
 	g.ticket=g.new_ticket(false,1)
@@ -1756,6 +1831,11 @@ func start(scene):
 		return
 	if "--mirror" in OS.get_cmdline_user_args():
 		await mirror_test()
+		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
+		get_tree().quit()
+		return
+	if "--rack" in OS.get_cmdline_user_args():
+		await rack_test()
 		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 		get_tree().quit()
 		return
@@ -2223,6 +2303,7 @@ func start(scene):
 	await reel_test()
 	await slicer_test()
 	await twin_test()
+	await rack_test()
 	await special_tool_test()
 	await mirror_test()
 	await label_machine_test()
