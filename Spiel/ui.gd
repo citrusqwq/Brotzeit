@@ -428,10 +428,10 @@ func header(g):
 			if g.ticket.rejected:label=localize("这袋重做")
 			elif g.ticket.complete():label=(localize("待发货  ") if g.ticket.wholesale else localize("整单  "))+g.euros(g.ticket.value)
 		middle(label,1210,104,19,Color(PAPER,a),head)
-		if g.ticket.mirrored:
+		if g.ticket.mirrored or g.holiday_bonus(g.ticket.item):
 			var y=194-14*smoothstep(g.STAMP_AT,.95,g.stamped)
 			pill(Rect2(612,y-32,216,48),Color("153646"),24,true)
-			middle(localize("魔镜")+"  ×2",720,y,22,HONEY,head,194)
+			middle(localize("魔镜" if g.ticket.mirrored else "圣诞甜点")+"  ×2",720,y,22,HONEY,head,194)
 	audio_icon(Vector2(1321,61),HONEY if tap(Rect2(1296,34,52,55),"sound") else PAPER)
 	var c=HONEY if tap(Rect2(1354,34,50,54),"menu",1) else PAPER
 	for x in [1372,1383]:pill(Rect2(x,50,5,21),c,2)
@@ -822,7 +822,7 @@ func food_collection(g):
 		if g.found[i]:
 			draw_texture_rect(trays[id],Rect2(x+3,607,162,92),false)
 			middle(localize(g.CN[id]),x+84,711,17,PAPER,head)
-			middle(localize("满分 ")+g.euros(g.Ticket.full_price(id,g.levels[1])),x+84,736,15,HONEY,head)
+			middle(localize("满分 ")+g.euros(g.Ticket.full_price(id,g.levels[1])*(2 if g.holiday_bonus(id) else 1)),x+84,736,15,HONEY,head)
 			middle(localize("已装 %d 袋")%g.found[i],x+84,760,15,MUTED)
 		else:
 			middle("?",x+84,689,48,LOW,logo)
@@ -863,28 +863,22 @@ func tool_collection(g):
 		gear_button(g,i,Rect2(x+242,y+154,178,51))
 
 func board_collection(g):
+	var colors=[INK,Color("453321"),Color("153646"),Color("193e36")]
 	for i in boards.size():
-		var special=i in [g.MIRROR,g.GOLD_BOARD]
-		var x=276+int(i%2)*452
-		var y=282+floori(i/2.0)*169
-		var background=INK
-		if special:background=Color("153646" if i==g.MIRROR else "453321")
-		pill(Rect2(x,y,436,156),background,14)
-		pill(Rect2(x+10,y+10,219,136),Color("304749") if i==g.board_id else Color("2a3b4b"),10)
-		text("0%d"%(i+1),x+21,y+34,16,HONEY if special else MUTED,mono)
-		draw_texture_rect(boards[i],Rect2(x-7,y+6,244,139),false)
-		if special:
-			var first="同款还差至少 2 袋" if i==g.MIRROR else "切片掉落黄金屑"
-			var second="50% 概率多装 1 袋" if i==g.MIRROR else "扫出 %d 粒得 %s"
-			middle(localize(g.BOARDS[i]),x+333,y+30,20,HONEY,head,192)
-			middle(localize(first),x+333,y+55,16,PAPER,body,194)
-			var detail=localize(second)
-			if i==g.GOLD_BOARD:detail=detail%[g.FLAKES_PER_CENT,g.euros(1)]
-			middle(detail,x+333,y+77,16,PAPER,body,194)
-		else:
-			middle(localize(g.BOARDS[i]),x+334,y+41,21,PAPER,head,187)
-			middle([localize("浅色枫木"),localize("端纹胡桃木"),localize("双色树脂"),localize("金边深色岩板")][i],x+334,y+70,16,MUTED,null,185)
-		gear_button(g,i,Rect2(x+245,y+91,175,48))
+		var x=276+452*(i%2)
+		var y=286+floori(i/2.)*249
+		pill(Rect2(x,y,436,231),colors[i],14)
+		pill(Rect2(x+10,y+10,214,211),Color("304749") if i==g.board_id else Color("2a3b4b"),10)
+		text("0%d"%(i+1),x+23,y+41,17,HONEY if i else MUTED,mono)
+		draw_texture_rect(boards[i],Rect2(x-5,y+37,240,136),false)
+		middle(localize(g.BOARDS[i]),x+331,y+57,21,HONEY if i else PAPER,head,192)
+		var first=["浅色枫木","切片掉落黄金屑","同款还差至少 2 袋","年轮蛋糕、圣诞果干面包"][i]
+		middle(localize(first),x+331,y+(94 if i else 107),16,PAPER,body,194)
+		if i:
+			var second=localize(["","扫出 %d 粒得 %s","50% 概率多装 1 袋","更常出现 · 收入 ×2"][i])
+			if i==g.GOLD_BOARD:second=second%[g.FLAKES_PER_CENT,g.euros(1)]
+			middle(second,x+331,y+121,16,MUTED,body,194)
+		gear_button(g,i,Rect2(x+242,y+154,178,51))
 
 func hit(at):
 	var g=game

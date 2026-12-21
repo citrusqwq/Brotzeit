@@ -5,6 +5,7 @@ const BASE_CENTS=[50,60,70,80,100,120,110,135,145]
 const PACK_PERCENT=20
 const UNLOCK=[0,5,8,12]
 const FIRST_ODD=10
+const FESTIVE=[7,8]
 const FIRST_WIDTHS=[12,14,10,16,11]
 var number=0
 var patience=-1.0
@@ -43,7 +44,7 @@ func bread_count():
 func needs_choice():
 	return item>=0 and item<4 and bread_count()>1
 
-func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false):
+func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false,christmas=false):
 	mirrored=false
 	number=done+1
 	available=0
@@ -61,7 +62,11 @@ func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false):
 		var unseen=[]
 		for i in odd_count():
 			if not found[i]:unseen.append(i+UNLOCK.size())
-		item=unseen[rng.randi_range(0,unseen.size()-1)] if unseen.size() else rng.randi_range(UNLOCK.size(),BASE_CENTS.size()-1)
+		var pool=unseen if unseen.size() else range(UNLOCK.size(),BASE_CENTS.size())
+		if christmas:
+			for cake in FESTIVE:
+				if cake in pool:pool.append_array([cake,cake])
+		item=pool[rng.randi_range(0,pool.size()-1)]
 	elif done in UNLOCK:
 		item=UNLOCK.find(done)
 	else:

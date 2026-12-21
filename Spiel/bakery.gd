@@ -24,10 +24,13 @@ var dark
 var gold
 var inox
 var boards=[]
-const MIRROR=4
-const GOLD_BOARD=5
+const GOLD_BOARD=1
+const MIRROR=2
+const CHRISTMAS=3
+const SUGAR=11
+var garland
 const GOLD_FLAKE=10
-const BOARDS=["枫木原板","胡桃木拼花","薄荷海岸","黑金岩板","魔镜砧板","黄金砧板"]
+const BOARDS=["枫木原板","黄金砧板","魔镜砧板","圣诞砧板"]
 var bark=[]
 var inside=[]
 var skin_img=[]
@@ -385,27 +388,20 @@ func create_boards(wood):
 		if i==MIRROR:
 			create_mirror(parent)
 			continue
-		var m=wood
-		if i:
-			m=surface(image_part(["walnut","mint","onyx"][i-1]),"ffffff",[0.34,0.24,0.12][i-1])
-			m.roughness=[0.58,0.81,0.44][i-1]
-		timber(parent,5.43,2.92,0.36,[0.37,0.19,0.66,0.29][i],Vector3.ZERO,m,0.075)
-		match i:
-			0:
-				rim(parent,mat("713c1f"),0.28,0.036,0.32)
-				for k in 2:
-					box(parent,Vector3(0.065,0.19,0.02),Vector3(-4.2+0.15*k,-0.18,2.92),mat("d4a36a"))
-			1:rim(parent,mat("4e291c"),0.23,0.035,0.17)
-			2:
-				for side in [-1,1]:
-					timber(parent,0.094,0.89,0.033,0.093,Vector3(5.12*side,0.021,0),mat("143e47"),0.013)
-			3:
-				rim(parent,gold,0.18,0.039,0.18)
-				rim(parent,gold,0.27,0.015,0.14)
-				timber(parent,5.44,2.93,0.047,0.30,Vector3(0,-0.225,0),gold,0.009)
+		if i==CHRISTMAS:
+			var holiday=preload("res://christmas.gd").new()
+			holiday.board(self,parent)
+			garland=node(self)
+			holiday.decor(self,garland)
+			continue
+		timber(parent,5.43,2.92,.36,.37,Vector3.ZERO,wood,.075)
+		rim(parent,mat("713c1f"),.28,.036,.32)
+		for k in 2:
+			box(parent,Vector3(.065,.19,.02),Vector3(-4.2+.15*k,-.18,2.92),mat("d4a36a"))
 	select_board(0)
 
 func select_board(id):
+	garland.visible=id==CHRISTMAS
 	for i in boards.size():boards[i].visible=i==id
 
 func create_space():
@@ -463,6 +459,7 @@ func create_space():
 	flake.emission=Color("fba913")
 	flake.emission_energy_multiplier=.72
 	matter.append(flake)
+	matter.append(mat("fffcf5"))
 	create_knife()
 	tools.append(knife)
 	create_hand_saw()

@@ -976,6 +976,73 @@ func special_tool_test():
 	g.reset_game()
 	print("SPECIAL TOOLS PASS: 5+5+1 cuts, widths, saw hold, pause, release, save and ",total," gold flakes")
 
+func christmas_test():
+	g.reset_game()
+	g.sfx.muted=true
+	g.money=1000
+	g.open_menu(3)
+	g.ui.category=2
+	await shot("christmas-shop")
+	if full:g.get_gear(2,g.CHRISTMAS)
+	else:click(Vector2(1059,715))
+	assert(g.money==0 and g.board_id==g.CHRISTMAS and g.garland.visible)
+	g.open_menu(0)
+	var rng=RandomNumberGenerator.new()
+	rng.seed=2412
+	for holiday in [false,true]:
+		var cakes=0
+		for i in 1800:
+			var slip=g.Ticket.new()
+			slip.issue(18,18,[1,1,1,1,1],rng,1,false,false,holiday)
+			if slip.item in g.Ticket.FESTIVE:cakes+=1
+		assert(abs(cakes-(1200 if holiday else 720))<100)
+	g.supply.shipped=16
+	g.orders=16
+	g.inbox.counter_in=100.
+	var balance=0
+	for id in [g.STOLLEN,g.BAUM,4]:
+		g.ticket=g.new_ticket(false,1)
+		g.ticket.item=id
+		g.ticket.width=14
+		g.ticket.lines=[g.ticket.entry(id,14,1)]
+		g.wait_for_item()
+		run(2.)
+		width_to(14)
+		if id==g.STOLLEN:await shot("christmas")
+		cut_all()
+		g.prepare_bag()
+		g.pull(500)
+		run(.7)
+		g.pick_tag(id)
+		g.drop_tag(g.tag_center())
+		balance+=g.Ticket.full_price(id,0)*(2 if id in [g.STOLLEN,g.BAUM] else 1)
+		assert(g.state==g.SEAL and g.money==balance)
+		run(1.)
+		if id==g.STOLLEN:await shot("christmas-bonus")
+		run(1.3)
+	assert(g.crumbs.count()>0 and g.crumbs.gold_counts.is_empty())
+	for i in g.crumbs.occupied:assert(g.crumbs.mass[i]>>4==g.SUGAR)
+	if full:
+		g.save()
+		reload_progress()
+		assert(g.board_id==g.CHRISTMAS and g.money==balance)
+		for id in [1,2,3,4,5]:
+			var data=ConfigFile.new()
+			assert(data.load(g.savefile)==OK)
+			data.erase_section_key("bakery","board_catalog")
+			data.set_value("bakery","collection",[g.owned_tools,[true,true,true,true,true,true],id,true])
+			data.save(g.savefile)
+			reload_progress()
+			balance+=1450
+			assert(g.board_id==[0,0,0,0,g.MIRROR,g.GOLD_BOARD][id] and not g.garland.visible)
+			assert(g.owned_boards==[true,true,true,false] and g.money==balance)
+			g.save()
+			reload_progress()
+			assert(g.money==balance)
+	g.reset_game()
+	assert(not g.garland.visible)
+	print("CHRISTMAS PASS: threefold weights, pastry bonus, sugar, catalog and migration")
+
 func gold_test():
 	g.reset_game()
 	g.sfx.muted=true
@@ -984,7 +1051,7 @@ func gold_test():
 	g.ui.category=2
 	await shot("gold-shop")
 	if full:g.get_gear(2,g.GOLD_BOARD)
-	else:click(Vector2(1050,738))
+	else:click(Vector2(1050,463))
 	assert(g.money==0 and g.board_id==g.GOLD_BOARD and g.boards[g.GOLD_BOARD].visible)
 	g.open_menu(0)
 	g.inbox.counter_in=100.
@@ -1677,6 +1744,11 @@ func start(scene):
 		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 		get_tree().quit()
 		return
+	if "--christmas" in OS.get_cmdline_user_args():
+		await christmas_test()
+		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
+		get_tree().quit()
+		return
 	if "--gold" in OS.get_cmdline_user_args():
 		await gold_test()
 		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
@@ -2021,9 +2093,9 @@ func start(scene):
 		await get_tree().process_frame
 	next_counter()
 	assert(g.orders==14)
-	g.money=2695
+	g.money=4095
 	g.buy(0)
-	assert(g.money==2595 and g.levels[0]==1 and g.motor)
+	assert(g.money==3995 and g.levels[0]==1 and g.motor)
 	g.notes=[]
 	g.open_menu(2)
 	await shot("shop")
@@ -2046,10 +2118,10 @@ func start(scene):
 		await shot("equipped")
 		click(Vector2(1014,236))
 		await shot("boards")
-		click(Vector2(1050,397))
-		await shot("walnut")
+		click(Vector2(1050,463))
+		await shot("gold-equipped")
 		assert(g.board_id==1)
-		click(Vector2(610,566))
+		click(Vector2(610,713))
 	assert(g.tool==1 and g.board_id==2 and g.money==1995)
 	g.get_gear(2,0)
 	g.get_gear(2,2)
@@ -2067,7 +2139,7 @@ func start(scene):
 		g.tool=0;g.board_id=0;g.reward_sound=true;g.money=0
 		reload_progress()
 		assert(g.board_id==2 and g.tool==1 and not g.reward_sound and g.money==1995)
-		assert(g.owned_boards==[true,true,true,false,false,false] and g.owned_tools==[true,true,false,false])
+		assert(g.owned_boards==[true,true,true,false] and g.owned_tools==[true,true,false,false])
 	if g.ticket.needs_choice():g.choose(0)
 	run(2.1)
 	assert(g.state==g.CUT)
@@ -2077,9 +2149,9 @@ func start(scene):
 	await shot("newboard")
 	g.get_gear(2,3)
 	assert(g.boards[3].visible and not g.boards[2].visible and g.cutn==1)
-	await shot("onyx")
+	await shot("christmas-equipped")
 	g.get_gear(2,1)
-	await shot("endgrain")
+	await shot("gold-return")
 	if full:
 		var old=ConfigFile.new()
 		assert(old.load(g.savefile)==OK)
@@ -2114,7 +2186,7 @@ func start(scene):
 		reload_progress()
 		assert(g.money==60 and g.owned_tools==[true,true,false,false] and g.tool==1 and g.levels[0]==0 and g.board_id==0)
 	g.reset_game()
-	assert(g.owned_tools==[true,false,false,false] and g.owned_boards==[true,false,false,false,false,false] and g.board_id==0)
+	assert(g.owned_tools==[true,false,false,false] and g.owned_boards==[true,false,false,false] and g.board_id==0)
 	g.get_gear(1,1)
 	assert(g.money==0 and g.tool==0)
 	g.money=550
@@ -2157,6 +2229,7 @@ func start(scene):
 	await pastry_test()
 	await brush_test()
 	await gold_test()
+	await christmas_test()
 	await taproom_test()
 	await supply_scene_test()
 	print("RECEIPT PASS: marks on beat, pause, perfect and partial stamps, next slip")

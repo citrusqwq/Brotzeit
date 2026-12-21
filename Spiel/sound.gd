@@ -120,7 +120,7 @@ func fall(item):
 func land(item,board):
 	var kind=item-3 if item in [4,5,6] else 0
 	var key=[1.0,0.94,1.03,0.89,1.0,1.0,1.0,1.09,.92][item]
-	play("land%d"%kind,key*[1.0,0.87,1.16,1.27,1.42,1.1][board],[-4,-5,-7,-9][kind])
+	play("land%d"%kind,key*[1.0,1.1,1.42,.89][board],[-4,-5,-7,-9][kind])
 
 func stroke(tool,item,hard,forward,distance,where,depth):
 	var material=item-2 if item in [4,5,6] else (1 if hard else 0)
@@ -135,7 +135,9 @@ func stroke(tool,item,hard,forward,distance,where,depth):
 	var gain=lerpf(-14.0,-9.0,speed)-edge*8-release*8
 	play("grain%d_%d"%[material,take],pitch,gain-(1 if tool==1 else 0))
 
-func reward(slice_number,automatic):
+func reward(slice_number,automatic,festive=false):
 	# Hold the top note for the remainder of this loaf, including motor cuts.
 	var semitones=REWARD_STEPS[clampi(slice_number-1,0,REWARD_STEPS.size()-1)]
-	play("reward",pow(2.0,semitones/12.0),-15 if automatic else -8.5,true)
+	var pitch=pow(2.0,semitones/12.0)
+	if festive:play("ding",pitch*1.43,-19. if automatic else -15.,true)
+	play("reward",pitch,-15 if automatic else -8.5,true)

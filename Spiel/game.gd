@@ -6,7 +6,7 @@ const CUT_SECONDS=[0.,.42,.42,.23,.23]
 const LIFT_SECONDS=.18
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
 const TOOLS=["锯齿面包刀","木工手锯","手风琴刀","面包毁灭者"]
-const GEAR_COST=[[],[0,150,800,1200],[0,200,400,850,1200,800]]
+const GEAR_COST=[[],[0,150,800,1200],[0,800,1200,1000]]
 const CUT_POWER=[1.0,1.90,.85]
 const PULL_START=.32
 const CHAIN_TIME=.34
@@ -247,7 +247,7 @@ func new_ticket(delivery,qty):
 	var odd=orders>=next_odd and ticket.item<4
 	for other in inbox.pending:
 		if other.item>=4:odd=false
-	slip.issue(count,count if odd else count+1,found,rng,qty,delivery,mixed)
+	slip.issue(count,count if odd else count+1,found,rng,qty,delivery,mixed,board_id==CHRISTMAS)
 	slip.available=slip.bread_count()
 	slip.number=serial
 	if delivery:
@@ -456,6 +456,7 @@ func save():
 	data.set_value("bakery","serving",pub.snapshot() if pub else pub_serving)
 	data.set_value("bakery","dispatch",[serial,ticket.store(),inbox.store()])
 	data.set_value("bakery","shop",[money,orders,levels,motor,robot,labeling,tool,thickness,sfx.muted,next_odd,found])
+	data.set_value("bakery","board_catalog",2)
 	data.set_value("bakery","collection",[owned_tools,owned_boards,board_id,reward_sound])
 	data.set_value("bakery","ticket",[ticket.number,ticket.item,ticket.width,ticket.labels])
 	data.set_value("bakery","bag_ready",state==BAG and bag_ready)
@@ -492,8 +493,18 @@ func restore():
 				money+=550 if owned_tools[1] else 550-GEAR_COST[1][1]
 				owned_tools[1]=true
 		owned_boards=collection[1]
-		while owned_boards.size()<BOARDS.size():owned_boards.append(false)
 		board_id=collection[2];reward_sound=collection[3]
+		if data.get_value("bakery","board_catalog",1)==1:
+			# Retired walnut, mint and slate. Preserve mirror and gold separately.
+			var old=owned_boards
+			owned_boards=initial_boards()
+			for i in range(1,mini(4,old.size())):
+				if old[i]:money+=[0,200,400,850][i]
+			owned_boards[MIRROR]=old.size()>4 and old[4]
+			owned_boards[GOLD_BOARD]=old.size()>5 and old[5]
+			board_id={4:MIRROR,5:GOLD_BOARD}.get(board_id,0)
+		while owned_boards.size()<BOARDS.size():owned_boards.append(false)
+		if board_id>=BOARDS.size() or not owned_boards[board_id]:board_id=0
 	else:
 		# Older saves purchased hand saws sequentially through upgrade slot zero.
 		owned_tools=[true,levels[0]>=1]
@@ -785,7 +796,7 @@ func step_cut(quiet=false):
 	for i in blades:
 		if not quiet:spawn_crumbs(12,blade_x(),0.28)
 		separate_slice()
-	if not quiet and reward_sound:sfx.reward(cutn,auto_cut())
+	if not quiet and reward_sound:sfx.reward(cutn,auto_cut(),board_id==CHRISTMAS)
 	key_target=0.0
 	if cutn==pieces.size()-1:
 		go_bag()
@@ -886,6 +897,9 @@ func pick_tag(id):
 	else:sfx.play("tear",1.83,-11,true)
 	if labeling:drop_tag(tag_center(),true)
 
+func holiday_bonus(id):
+	return board_id==CHRISTMAS and id in Ticket.FESTIVE
+
 func drop_tag(at,automatic=false):
 	if state!=LABEL or not peeling or not tag_available(picked_tag):return
 	peeling=false
@@ -904,6 +918,7 @@ func drop_tag(at,automatic=false):
 	var widths=[]
 	for i in cutn:widths.append(pieces[i].b-pieces[i].a)
 	ticket.grade(type_id,widths,picked_tag,centered,automatic,levels[1])
+	if holiday_bonus(ticket.item) and type_id==ticket.item:ticket.payout*=2
 	ticket.patience=-1
 	money+=supply.accept(ticket,board_id==MIRROR and rng.randi_range(0,1)==1)
 	if not ticket.rejected:
@@ -981,6 +996,9 @@ func spawn_crumbs(count,x,y):
 		if board_id==GOLD_BOARD:
 			tint=GOLD_FLAKE
 			size=maxf(.022,size)
+		elif board_id==CHRISTMAS:
+			tint=SUGAR
+			size=maxf(.019,size)
 		var spin=Vector3(rng.randf(),rng.randf(),rng.randf())*3
 		var v=Vector3(rng.randf_range(-1.6,0.6),rng.randf_range(0.22,1.8),side*rng.randf_range(0.45,2.28))
 		flying_crumb(pos,size,tint,spin,v)
