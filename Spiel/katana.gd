@@ -5,7 +5,7 @@ extends RefCounted
 const TRAVEL=42.
 const FLASH=.32
 const READY_TIME=.30
-const HIT_STOP=.18
+const HIT_STOP=.30
 var hold=0.
 var anchor=Vector2.ZERO
 var stroke=Vector2.ZERO

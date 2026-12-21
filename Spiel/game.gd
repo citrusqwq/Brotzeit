@@ -919,13 +919,15 @@ func step_cut(quiet=false):
 			var it=pieces[cutn-1]
 			it.delay=.24*i/maxi(1,blades-1)
 			it.speed=1.44
-	if not quiet and reward_sound:sfx.reward(cutn,auto_cut(),board_id==CHRISTMAS)
+	var in_flight=cutn==pieces.size()-1 and can_slash() and state==ENTER and phase<DROP_TIME
+	if not quiet and reward_sound:
+		if in_flight:sfx.play("air_finish",1.,-7.,true)
+		else:sfx.reward(cutn,auto_cut(),board_id==CHRISTMAS)
 	key_target=0.0
 	if type_id<Ticket.UNLOCK.size():
 		supply.record.slices+=blades+int(cutn==pieces.size()-1)
 	if cutn==pieces.size()-1:
 		if not quiet:jars.unswept+=jars.LOAF
-		var in_flight=can_slash() and state==ENTER and phase<DROP_TIME
 		var remaining=DROP_TIME-phase if in_flight else 0.
 		slash.air_finish=in_flight
 		if not quiet:
@@ -1429,7 +1431,6 @@ func advance(dt):
 		if previous<0. and slash.air_finish:
 			# The slices finish the original fall before the bag can open.
 			drop_motion(DROP_TIME+previous,DROP_TIME+phase)
-			if phase>=0. and reward_sound:sfx.play("ding",1.5,-11.,true)
 		if robot and phase>=AUTO_PREP:prepare_bag()
 		if bag_ready:
 			bag_age+=dt

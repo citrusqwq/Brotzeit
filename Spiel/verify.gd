@@ -1149,8 +1149,10 @@ func special_tool_test():
 	assert(g.slash.age>0. and not g.supply.air_cuts)
 	assert(g.slash.aerial and g.slash.center.y>=130. and g.slash.point(g,.5).is_equal_approx(mid))
 	await shot("katana-first")
-	run(.15)
-	assert(is_equal_approx(g.phase,.42) and g.group.position.y<hit_height)
+	run(.2)
+	assert(is_equal_approx(g.phase,.35) and g.group.position.y==hit_height)
+	run(4./60)
+	assert(is_equal_approx(g.phase,.35+4./60) and g.group.position.y<hit_height)
 	swing_to(g.slash.point(g,.5)-Vector2(200,0))
 	mouse(mid,false)
 	assert(g.state==g.BAG and g.pieces.size()==12 and g.cutn==11 and g.phase<0.)
@@ -1281,19 +1283,31 @@ func special_tool_test():
 	g.medals=g.Achievements.new()
 	g.money=4500
 	g.get_gear(1,g.KATANA)
-	for attempt in 3:
+	var was_muted=AudioServer.is_bus_mute(0)
+	var rewards=g.reward_sound
+	AudioServer.set_bus_mute(0,true)
+	g.sfx.muted=false
+	for attempt in 4:
+		g.reward_sound=attempt!=3
 		g.clear_loaf()
 		g.begin(0,true)
 		run(.35)
 		g.slash.strike(g,Vector2.RIGHT)
-		run(.35 if not attempt else .1)
+		assert(g.sfx.voices[g.sfx.idx].stream!=g.sfx.fx["air_finish"])
+		run(.45 if not attempt else .25)
 		g.slash.strike(g,Vector2.LEFT)
+		var expected=["reward","air_finish","air_finish","slash"][attempt]
+		assert(g.sfx.voices[g.sfx.idx].stream==g.sfx.fx[expected])
 		assert(g.state==g.BAG and g.supply.air_cuts==attempt)
 		assert(g.medals.pending.has(7)==(attempt==1))
 		run(2.5)
+		if attempt:assert(g.sfx.voices[g.sfx.idx].stream==g.sfx.fx["land0"])
+	g.sfx.muted=true
+	g.reward_sound=rewards
+	AudioServer.set_bus_mute(0,was_muted)
 	g.reset_game()
 	assert(g.supply.air_cuts==0 and g.medals.earned.has(7))
-	print("SPECIAL TOOLS PASS: selection buffer, hit stop, normal drop, air finishes, one-time medal, auto width, saw hold, pause, release, save and ",total," gold flakes")
+	print("SPECIAL TOOLS PASS: selection buffer, 300 ms hit stop, air finish sound, normal drop, air finishes, one-time medal, auto width, saw hold, pause, release, save and ",total," gold flakes")
 
 func christmas_test():
 	g.reset_game()
@@ -2406,6 +2420,7 @@ func start(scene):
 	unit_test()
 	if "--cutters" in OS.get_cmdline_user_args():
 		await special_tool_test()
+		await drain_test_audio()
 		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 		get_tree().quit()
 		return
@@ -2465,7 +2480,7 @@ func start(scene):
 		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 		get_tree().quit()
 		return
-	assert(g.sfx.fx.size()==47)
+	assert(g.sfx.fx.size()==48)
 	for sound in g.sfx.fx.values():assert(sound.get_length()>0.09)
 	# Exercise the real players through this test instance's silent mixer.
 	AudioServer.set_bus_mute(0,true)
@@ -2914,13 +2929,16 @@ func start(scene):
 	print("RECEIPT PASS: marks on beat, pause, perfect and partial stamps, next slip")
 	print("AUDIO PASS: new tickets, mute, 12 manual and 8 motor pitches, gap, reload, next order")
 	print("EURO PASS: first perfect 50 cents, no slice money, retries, one payout, balance, upgrades")
-	print("WORKSHOP PASS: 47 sounds, drop timing, rewards, gear, upgrades, ownership, reset")
+	print("WORKSHOP PASS: 48 sounds, drop timing, rewards, gear, upgrades, ownership, reset")
 	assert(g.state==g.ORDER and g.ticket.number==1 and g.money==0 and not g.motor)
 	if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 	print("ORDER PASS: 14 packs, drops, receipts, save, automation, reset")
+	await drain_test_audio()
+	get_tree().quit()
+
+func drain_test_audio():
 	await get_tree().create_timer(0.65).timeout
 	for voice in g.sfx.voices:
 		voice.stop()
 		voice.stream=null
 	await get_tree().create_timer(0.15).timeout
-	get_tree().quit()

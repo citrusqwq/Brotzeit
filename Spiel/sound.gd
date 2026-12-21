@@ -23,7 +23,7 @@ func _ready():
 	for key in ["fall","land0","land1","land2","land3","reward","receipt","check","miss","stamp","perfect","tear","gulp0","gulp1","gulp2","coaster","sweep"]:load_sample(key)
 	for material in 5:
 		for variant in 5:load_sample("grain%d_%d"%[material,variant])
-	for entry in [["film",0.15],["clip",0.16],["ding",0.52],["motor",0.36],["slash",.36]]:
+	for entry in [["film",0.15],["clip",0.16],["ding",0.52],["motor",0.36],["slash",.36],["air_finish",.54]]:
 		var key=entry[0]
 		var bytes=PackedByteArray()
 		var count=int(22050*entry[1])
@@ -45,6 +45,14 @@ func _ready():
 				"film":v=(high*0.28+0.36*raw)*crunch+raw*0.04*sin(x*PI)
 				"clip":v=(raw*0.32+0.3*sin(5840*t))*exp(-98*t)+(raw*0.35+0.26*sin(3200*t))*exp(-109*abs(t-0.048))
 				"ding":v=0.24*sin(TAU*659*t)*exp(-9*t)+0.22*sin(TAU*988*t)*exp(-11*abs(t-0.11))+0.136*sin(TAU*1318*t)*exp(-13*abs(t-0.22))
+				"air_finish":
+					# B5 to E6, with a soft lower octave under the blade's ring.
+					var b=TAU*987.77*t
+					var u=maxf(0.,t-.09)
+					var e=TAU*1318.51*u
+					v=(.32*sin(b)+.09*sin(2.01*b))*smoothstep(0.,.004,t)*exp(-17.*t)
+					v+=(.29*sin(e)+.19*sin(.5*e)+.065*sin(2.004*e))*smoothstep(0.,.005,u)*exp(-9.8*u)
+					v*=1.-smoothstep(.42,.54,t)
 				"slash":
 					var gust=exp(-106.*(x-.19)*(x-.19))
 					var ring=sin(TAU*1700*t)+.47*sin(TAU*2587*t)
