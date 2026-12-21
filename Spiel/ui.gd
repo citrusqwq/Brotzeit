@@ -656,7 +656,7 @@ func title_screen(g):
 	button(Rect2(101,471,360,68),localize("继续游戏") if g.has_save else localize("开始游戏"),"play",0,1,23)
 	if g.has_save:button(Rect2(101,555,360,62),localize("新游戏"),"confirm_new",true,0,21)
 	button(Rect2(101,639 if g.has_save else 555,360,62),localize("退出游戏"),"quit",0,4,21)
-	text("B R O T Z E I T    /    0.11.0",104,843,15,MUTED,mono)
+	text("B R O T Z E I T    /    0.11.1",104,843,15,MUTED,mono)
 	if g.confirm_new:
 		hitboxes.clear()
 		draw_rect(Rect2(0,0,1440,900),Color("030c18bb"))
