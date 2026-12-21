@@ -13,6 +13,9 @@ const DE = ["Bauernbrot","Dinkelbrot","Sonnenkernbrot","Roggenbrot","Gewürzgurk
 const ACCENT = ["a35025","206959","c07610","772f3a","659036","db6927","268899","763d22","a32536"]
 const W = [2.215,1.34,1.31,1.67,0.70,0.725,1.055,1.205,1.425]
 const H = [1.525,2.36,2.17,1.81,1.40,1.26,1.06,2.41,1.69]
+const ACCORDION=2
+const CHAINSAW=3
+var specialty=preload("res://special_tools.gd").new()
 var tools=[]
 const N = 112
 const PIECE_H = 0.047
@@ -463,6 +466,7 @@ func create_space():
 	create_knife()
 	tools.append(knife)
 	create_hand_saw()
+	specialty.build(self)
 	create_motor()
 	make_plastic()
 

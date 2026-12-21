@@ -393,7 +393,7 @@ func header(g):
 		for i in n:
 			var step=240.0/n
 			pill(Rect2(600+i*step,72,step-4,7),HONEY if i<done else Color("ffffff4a"),3)
-			if (i==done or (i==done+1 and g.paired_cut())) and g.progress>0.02:pill(Rect2(600+i*step,72,(step-4)*g.progress,7),PAPER,2)
+			if g.progress>0.02 and i>=done and i<done+g.blade_count():pill(Rect2(600+i*step,72,(step-4)*g.progress,7),PAPER,2)
 		if g.ticket.needs_choice():
 			text(g.DE[g.type_id],323,62,21,PAPER,logo)
 	if g.supply.bulk_intro:
@@ -438,7 +438,7 @@ func header(g):
 
 func motion_track(g):
 	# A single, quiet stroke gauge. The slice count is shown in the header.
-	var cutting=g.state==g.CUT and not g.auto_cut() and (g.carrying or g.progress>0)
+	var cutting=g.state==g.CUT and not g.auto_cut() and not g.chainsaw() and (g.carrying or g.progress>0)
 	var bagging=g.state==g.BAG and g.bag_ready and not g.robot
 	if not cutting and not bagging:return
 	var value=g.progress if cutting else g.drawn
@@ -842,18 +842,25 @@ func gear_button(g,i,r):
 
 func tool_collection(g):
 	for i in blades.size():
-		var x=276+452*i
+		var x=276+452*(i%2)
+		var y=286+floori(i/2.)*249
 		var active=g.tool==i and not g.motor
-		pill(Rect2(x,294,436,453),INK,15)
-		pill(Rect2(x+10,304,416,232),Color("304749") if active else Color("2a3b4b"),11)
-		var tint=[Color("cc9965"),Color("e27a45")][i]
-		text("0%d"%(i+1),x+26,340,19,tint,mono)
-		draw_set_transform(Vector2(x+[194,208][i],417),-0.42)
-		draw_texture_rect(blades[i],Rect2(-207,-118,414,236),false)
+		pill(Rect2(x,y,436,231),INK,14)
+		pill(Rect2(x+10,y+10,214,211),Color("304749") if active else Color("2a3b4b"),10)
+		var tint=[Color("cc9965"),Color("e27a45"),Color("70d3bf"),HONEY][i]
+		text("0%d"%(i+1),x+23,y+41,17,tint,mono)
+		draw_set_transform(Vector2(x+[104,112,108,109][i],y+116),-.54 if i<2 else -.87)
+		draw_texture_rect(blades[i],Rect2(-125,-71,250,142),false)
 		draw_set_transform(Vector2.ZERO,0)
-		middle(localize(g.TOOLS[i]),x+218,581,24,PAPER,head)
-		middle((localize("基础切深   × %.2f")%g.CUT_POWER[i]).replace(".","," if g.german else "."),x+218,621,18,MUTED)
-		gear_button(g,i,Rect2(x+62,668,312,52))
+		middle(localize(g.TOOLS[i]),x+331,y+57,21,PAPER,head,192)
+		if i==g.CHAINSAW:
+			middle(localize("按住连续切片"),x+331,y+94,17,MUTED,body,190)
+			middle(localize("碎屑 ×3"),x+331,y+123,17,tint,head,190)
+		else:
+			var depth=(localize("基础切深   × %.2f")%g.CUT_POWER[i]).replace(".","," if g.german else ".")
+			middle(depth,x+331,y+(94 if i==g.ACCORDION else 107),17,MUTED,body,190)
+			if i==g.ACCORDION:middle(localize("一次最多切 5 片"),x+331,y+123,17,tint,head,190)
+		gear_button(g,i,Rect2(x+242,y+154,178,51))
 
 func board_collection(g):
 	for i in boards.size():

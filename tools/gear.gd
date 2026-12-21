@@ -13,15 +13,16 @@ func render():
 	var scene=load("res://bakery.gd").new()
 	vp.add_child(scene)
 	var args=OS.get_cmdline_user_args()
+	var cutters="cutters" in args
 	var only=scene.GOLD_BOARD if "gold" in args else (scene.MIRROR if "mirror" in args else -1)
-	for name in ([] if only>=0 else ["walnut","mint","onyx"]):
+	for name in ([] if only>=0 or cutters else ["walnut","mint","onyx"]):
 		var pixels=FileAccess.get_file_as_bytes(ProjectSettings.globalize_path("res://../local/")+name+".rgb")
 		var im=Image.create_from_data(1536,832,false,Image.FORMAT_RGB8,pixels)
 		im.save_webp("res://art/"+name+".webp",false,0.93)
 	scene.create_space()
 	for n in scene.get_children():
 		if n is Node3D and not (n is Camera3D or n is Light3D):n.hide()
-	for id in ([] if only>=0 else range(4,7)):
+	for id in ([] if only>=0 or cutters else range(4,7)):
 		scene.prepare_shape(id)
 		var parent=scene.node(scene,Vector3(-scene.span*0.5,-scene.H[id]*0.5,0))
 		scene.part(0,scene.length_mm,parent)
@@ -31,14 +32,19 @@ func render():
 		await snap(vp,"tray%d"%id)
 		parent.queue_free()
 	for id in (0 if only>=0 else scene.tools.size()):
+		if cutters and id<scene.ACCORDION:continue
 		var parent=scene.tools[id]
 		parent.show()
 		scene.camera.position=Vector3(-12,5,4)
 		scene.camera.look_at(Vector3(0,0.51,0.55))
 		scene.camera.fov=20.7
+		if id>=scene.ACCORDION:
+			scene.camera.position=Vector3(-9,9,6)
+			scene.camera.look_at(Vector3(.5 if id==scene.ACCORDION else 0.,.5,.68))
+			scene.camera.fov=23.
 		await snap(vp,"tool%d"%id)
 		parent.hide()
-	for id in scene.boards.size():
+	for id in (0 if cutters else scene.boards.size()):
 		if only>=0 and id!=only:continue
 		scene.select_board(id)
 		scene.camera.position=Vector3(-4,12,15)

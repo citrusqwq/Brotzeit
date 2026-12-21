@@ -868,6 +868,114 @@ func drag_brush(x,z):
 	move.position=g.camera.unproject_position(Vector3(x,0,z))
 	g._input(move)
 
+func special_tool_test():
+	g.reset_game()
+	g.sfx.muted=true
+	g.money=2000
+	g.open_menu(3)
+	g.ui.category=1
+	await shot("tool-shop")
+	if full:g.get_gear(1,g.ACCORDION)
+	else:click(Vector2(607,714))
+	assert(g.tool==g.ACCORDION and g.money==1200)
+	g.open_menu(0)
+	g.supply.shipped=16
+	g.ticket=g.new_ticket(false,1)
+	g.ticket.item=1
+	g.ticket.width=15
+	g.ticket.lines=[g.ticket.entry(1,15,1)]
+	g.wait_for_item()
+	g.choose(1)
+	run(1.)
+	for mm in [8,18,15]:
+		width_to(mm)
+		run(.5)
+		assert(is_equal_approx(g.specialty.blades[4].position.x,mm*g.U*4))
+	assert(g.CUT_POWER[g.tool]==.85 and g.blade_count()==5)
+	await shot("accordion")
+	for n in [5,10,11]:
+		var before=g.cutn
+		for i in 12:
+			stroke(1 if g.drag_z<=0 else -1)
+			if g.cutn>before:break
+		assert(g.cutn==n)
+		if n==5:
+			run(.24)
+			for j in 5:assert(g.pieces[j].fall>0.)
+			await shot("accordion-fall")
+			if full:
+				reload_progress()
+				assert(g.tool==g.ACCORDION and g.cutn==5)
+		if n==10:
+			assert(g.blade_count()==1 and not g.specialty.blades[1].visible)
+		run(.4)
+	assert(g.state==g.BAG and g.pieces.size()==12)
+	g.prepare_bag()
+	g.pull(500)
+	run(.8)
+	g.pick_tag(1)
+	g.drop_tag(g.tag_center())
+	assert(g.ticket.marks.count(true)==4 and g.money==1260)
+	g.open_menu(3)
+	await shot("accordion-owned")
+	if full:g.get_gear(1,g.CHAINSAW)
+	else:click(Vector2(1059,714))
+	assert(g.money==60 and g.tool==g.CHAINSAW)
+	g.open_menu(0)
+	g.clear_loaf()
+	g.clear_crumbs()
+	g.money+=800
+	g.get_gear(2,g.GOLD_BOARD)
+	g.ticket=g.new_ticket(false,1)
+	g.ticket.item=0
+	g.ticket.width=12
+	g.ticket.lines=[g.ticket.entry(0,12,1)]
+	g.wait_for_item()
+	g.choose(0)
+	run(1.)
+	width_to(12)
+	await shot("chainsaw")
+	var at=Vector2(746,454)
+	g.sfx.muted=false
+	mouse(at,true)
+	run(.16)
+	assert(g.chain_age>0. and g.progress==0.)
+	drag(Vector2(280,0))
+	assert(g.progress==0.)
+	run(.31)
+	assert(g.progress>0. and g.progress<.8 and g.sfx.engine.playing)
+	await shot("chainsaw-run")
+	mouse(at,false)
+	var partial=g.progress
+	run(.55)
+	assert(g.progress==partial and not g.sfx.engine.playing and g.chain_age==0.)
+	mouse(at,true)
+	run(.4)
+	g.open_menu(1)
+	assert(not g.sfx.engine.playing and not g.carrying)
+	g.open_menu(0)
+	g.sfx.muted=true
+	if full:
+		run(.95)
+		g.save()
+		reload_progress()
+		assert(g.tool==g.CHAINSAW and g.chain_age==0. and not g.carrying)
+	var key=InputEventKey.new()
+	key.keycode=KEY_SPACE
+	key.pressed=true
+	g._input(key)
+	run(3.)
+	await shot("chainsaw-gold")
+	run(6.)
+	key.pressed=false
+	g._input(key)
+	assert(g.state==g.BAG and g.cutn==14 and g.chain_age==0.)
+	var total=0
+	for count in g.crumbs.gold_counts.values():total+=count
+	assert(total==g.cutn*18*3)
+	g.reset_game()
+	print("SPECIAL TOOLS PASS: 5+5+1 cuts, widths, saw hold, pause, release, save and ",total," gold flakes")
+
 func gold_test():
 	g.reset_game()
 	g.sfx.muted=true
@@ -1564,6 +1672,11 @@ func start(scene):
 		get_tree().quit()
 		return
 	unit_test()
+	if "--cutters" in OS.get_cmdline_user_args():
+		await special_tool_test()
+		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
+		get_tree().quit()
+		return
 	if "--gold" in OS.get_cmdline_user_args():
 		await gold_test()
 		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
@@ -1928,7 +2041,7 @@ func start(scene):
 		await shot("collection")
 		click(Vector2(720,236))
 		await shot("blades")
-		click(Vector2(948,694))
+		click(Vector2(1058,463))
 		assert(g.tool==1 and not g.motor)
 		await shot("equipped")
 		click(Vector2(1014,236))
@@ -1954,7 +2067,7 @@ func start(scene):
 		g.tool=0;g.board_id=0;g.reward_sound=true;g.money=0
 		reload_progress()
 		assert(g.board_id==2 and g.tool==1 and not g.reward_sound and g.money==1995)
-		assert(g.owned_boards==[true,true,true,false,false,false] and g.owned_tools==[true,true])
+		assert(g.owned_boards==[true,true,true,false,false,false] and g.owned_tools==[true,true,false,false])
 	if g.ticket.needs_choice():g.choose(0)
 	run(2.1)
 	assert(g.state==g.CUT)
@@ -1982,7 +2095,7 @@ func start(scene):
 			old.save(g.savefile)
 			reload_progress()
 			var expected=650 if had_hand_saw else 500
-			assert(g.tool==1 and g.owned_tools==[true,true] and g.money==expected)
+			assert(g.tool==1 and g.owned_tools==[true,true,false,false] and g.money==expected)
 			g.save()
 			reload_progress()
 			assert(g.tool==1 and g.money==expected)
@@ -1999,9 +2112,9 @@ func start(scene):
 		old.set_value("bakery","work",work)
 		old.save(g.savefile)
 		reload_progress()
-		assert(g.money==60 and g.owned_tools==[true,true] and g.tool==1 and g.levels[0]==0 and g.board_id==0)
+		assert(g.money==60 and g.owned_tools==[true,true,false,false] and g.tool==1 and g.levels[0]==0 and g.board_id==0)
 	g.reset_game()
-	assert(g.owned_tools==[true,false] and g.owned_boards==[true,false,false,false,false,false] and g.board_id==0)
+	assert(g.owned_tools==[true,false,false,false] and g.owned_boards==[true,false,false,false,false,false] and g.board_id==0)
 	g.get_gear(1,1)
 	assert(g.money==0 and g.tool==0)
 	g.money=550
@@ -2009,7 +2122,7 @@ func start(scene):
 	assert(g.money==550 and g.tool==0 and not g.owned_tools[1])
 	g.get_gear(1,1)
 	assert(g.money==400 and g.tool==1 and g.owned_tools[1])
-	assert(g.tools.size()==2 and g.ui.blades.size()==2 and g.CUT_POWER==[1.0,1.90])
+	assert(g.tools.size()==4 and g.ui.blades.size()==4 and g.CUT_POWER[1]==1.90)
 	run(2.)
 	g.saw(11.2)
 	var hand_depth=g.progress
@@ -2018,7 +2131,7 @@ func start(scene):
 	g.get_gear(1,0)
 	g.saw(11.2)
 	assert(g.progress>0 and is_equal_approx(hand_depth,g.progress*1.90))
-	print("HAND SAW PASS: two tools, price, depth and equipment")
+	print("HAND SAW PASS: four tools, price, depth and equipment")
 	g.reset_game()
 	g.sfx.muted=true
 	var before_print=g.sfx.idx
@@ -2038,6 +2151,7 @@ func start(scene):
 	await reel_test()
 	await slicer_test()
 	await twin_test()
+	await special_tool_test()
 	await mirror_test()
 	await label_machine_test()
 	await pastry_test()

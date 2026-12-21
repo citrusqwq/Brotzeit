@@ -5,10 +5,14 @@ const PRICES=[[100,280,600],[150,300,500],[650,500,1000,1500],[600],[600,600]]
 const CUT_SECONDS=[0.,.42,.42,.23,.23]
 const LIFT_SECONDS=.18
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
-const TOOLS=["锯齿面包刀","木工手锯"]
-const GEAR_COST=[[],[0,150],[0,200,400,850,1200,800]]
-const CUT_POWER=[1.0,1.90]
-var owned_tools=[true,false]
+const TOOLS=["锯齿面包刀","木工手锯","手风琴刀","面包毁灭者"]
+const GEAR_COST=[[],[0,150,800,1200],[0,200,400,850,1200,800]]
+const CUT_POWER=[1.0,1.90,.85]
+const PULL_START=.32
+const CHAIN_TIME=.34
+var chain_age=0.
+var spread_mm=0.
+var owned_tools=[true,false,false,false]
 var owned_boards=initial_boards()
 var board_id=0
 
@@ -102,6 +106,7 @@ var menu=0
 var cutn=0
 var drag_z=0.0
 var shavings=[] # airborne only
+var chip_mesh=BoxMesh.new()
 var crumbs
 var progress=0.0
 var drawn=0.0
@@ -495,7 +500,8 @@ func restore():
 		levels[0]=0
 		owned_boards=initial_boards()
 		board_id=0
-	if tool==2:tool=1 if owned_tools[1] else 0
+	while owned_tools.size()<TOOLS.size():owned_tools.append(false)
+	if tool>=TOOLS.size() or not owned_tools[tool]:tool=1 if owned_tools[1] else 0
 	select_board(board_id)
 	ticket=Ticket.new()
 	inbox=Arrivals.new()
@@ -522,7 +528,7 @@ func reset_game():
 	brush.reset()
 	supply=Supply.new();checkpoint=0.0;notice_age=0.0
 	supply.started=testmode
-	owned_tools=[true,false];owned_boards=initial_boards()
+	owned_tools=[true,false,false,false];owned_boards=initial_boards()
 	board_id=0;select_board(0);ui.category=0
 	levels=[0,0,0,0,0]
 	tool=0;labeling=false;next_odd=Ticket.FIRST_ODD;found=Ticket.discoveries()
@@ -715,6 +721,35 @@ func paired_cut():
 	# Never cut the heel. Finish a partially sawn off-size slice on its own.
 	return twin_motor() and thickness==ticket.width and cutn+2<pieces.size()
 
+func blade_count():
+	if tool==ACCORDION and not motor and state==CUT:
+		return mini(5,pieces.size()-cutn-1)
+	return 2 if paired_cut() else 1
+
+func chainsaw():
+	return state==CUT and not motor and tool==CHAINSAW
+
+func stop_chain():
+	chain_age=0.
+	if is_instance_valid(sfx):sfx.chain_stop()
+
+func drive_chain(dt):
+	if chain_age==0.:
+		sfx.chain_start()
+		ticket.patience=-1
+		drawer_open=false
+	chain_age+=dt
+	if chain_age<PULL_START:return
+	sfx.chain_run(raised>0)
+	if raised>0:return
+	var previous=progress
+	progress+=dt*(1.+.08*levels[0])/CHAIN_TIME
+	# Three bursts per cut, independent of frame rate and trigger taps.
+	for mark in [.12,.45,.78]:
+		if previous<mark and progress>=mark:
+			spawn_crumbs(2,blade_x(),cut_height(pieces[cutn].b)*(1.-mark))
+	if progress>=1:step_cut()
+
 func blade_x(offset=0):
 	return start_x+pieces[cutn+offset].b*U
 
@@ -743,7 +778,7 @@ func prepare_bag():
 	save()
 
 func step_cut(quiet=false):
-	var blades=2 if paired_cut() else 1
+	var blades=blade_count()
 	lastx=blade_x()
 	progress=0.0
 	raised=1.0
@@ -769,7 +804,7 @@ func separate_slice():
 		pieces[cutn].shell.set_instance_shader_parameter("cut_limits",Vector2(0,5))
 
 func saw(travel):
-	if state!=CUT or raised>0.0 or motor:return
+	if state!=CUT or raised>0.0 or motor or chainsaw():return
 	drawer_open=false
 	# Only blade displacement cuts. The travel stop remains in place across mouse releases.
 	var prev=drag_z
@@ -798,7 +833,8 @@ func saw(travel):
 	if grain_clock<=0 and stroke_dist>0.012:
 		sfx.stroke(tool,type_id,hard,travel>0,stroke_dist,drag_z,progress)
 		stroke_dist=0.0
-		spawn_crumbs(3 if hard else 1,blade_x(),cut_height(pieces[cutn].b)*(1.0-progress))
+		for i in blade_count():
+			spawn_crumbs(3 if hard else 1,blade_x(i),cut_height(pieces[cutn+i].b)*(1.0-progress))
 		grain_clock=0.060
 	if progress>=1:step_cut()
 
@@ -932,6 +968,7 @@ func produce(dt):
 		save()
 
 func spawn_crumbs(count,x,y):
+	if chainsaw():count*=3
 	for i in count:
 		var size=rng.randf_range(0.009,0.035)
 		var side=1 if rng.randf()<0.68 else -1
@@ -949,7 +986,8 @@ func spawn_crumbs(count,x,y):
 		flying_crumb(pos,size,tint,spin,v)
 
 func flying_crumb(pos,size,tint,spin,v,falling=false):
-	var m=box(self,Vector3(size*1.6,size,size*0.88),pos,matter[tint])
+	var m=geo(self,chip_mesh,matter[tint],pos)
+	m.scale=Vector3(1.6,1.,.88)*size
 	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.rotation=spin
 	shavings.append({"node":m,"v":v,"r":size,"tint":tint,"falling":falling})
@@ -1006,12 +1044,12 @@ func set_pieces(dt,snap=false):
 	var next_angle=0.0
 	var lowest=0.0
 	var slide_gap=0.028*t
-	var last_blade=cutn+1 if paired_cut() else cutn
+	var last_blade=cutn+blade_count()-1
 	for i in range(pieces.size()-1,-1,-1):
 		var it=pieces[i]
 		var pos=it.a*U
 		var node3=it.obj
-		if state==CUT and i>=cutn and i<=cutn+1:
+		if state==CUT and i>=cutn:
 			var depth=smoothstep(0.08,1.0,progress) if i<=last_blade else 0.
 			node3.rotation.z=depth*0.044
 			if i<pieces.size()-1:it.right.visible=depth>0.005
@@ -1033,7 +1071,7 @@ func set_pieces(dt,snap=false):
 			next_angle=angle
 			lowest=minf(lowest,pos-sin(angle)*cut_height(it.b))
 		else:
-			if state==CUT and i>cutn and i<=cutn+2:it.left.visible=i<=last_blade+1 and progress>0.08
+			if state==CUT and i>cutn:it.left.visible=i<=last_blade+1 and progress>0.08
 			next_angle=0.0
 		node3.position.x=pos
 		next=pos
@@ -1049,12 +1087,19 @@ func set_pieces(dt,snap=false):
 		bagmesh.position=Vector3(lowest-.02-span*folded*(1.-drawn),0,0)
 
 func sync_tool(dt):
+	if chain_age>0. and (not chainsaw() or not (playing or carrying)):stop_chain()
 	for i in tools.size():tools[i].visible=i==tool and not motor and state==CUT
 	knife=tools[tool]
 	machine_base.visible=motor and state==CUT
 	if state!=CUT:return
 	var x=blade_x()
 	var h=cut_height(pieces[cutn].b)+0.095
+	if not motor and tool==ACCORDION:
+		if spread_mm==0. or progress>0.:spread_mm=thickness
+		spread_mm=move_toward(spread_mm,thickness,dt*24.)
+		specialty.spread(blade_count(),spread_mm*U)
+		for j in range(1,blade_count()):h=maxf(h,cut_height(pieces[cutn+j].b)+.095)
+	else:spread_mm=0.
 	var f=progress
 	var y=lerpf(h,0.032,f)
 	if raised>0.0:
@@ -1085,6 +1130,13 @@ func sync_tool(dt):
 		knife.position=Vector3(x,y,drag_z)
 		knife.rotation.x=-0.018*sin(f*PI)
 		knife.rotation.z=-0.023*sin(f*TAU)
+		if chainsaw():
+			var tug=sin(PI*minf(1.,chain_age/PULL_START))
+			specialty.spin(dt if chain_age>=PULL_START else 0.,tug)
+			knife.position.z=-.135*tug
+			if chain_age>=PULL_START:
+				knife.position.y+=.018*sin(chain_age*164.)
+				knife.rotation.x+=.006*sin(chain_age*131.)
 
 var wake_time=1.0
 
@@ -1165,6 +1217,7 @@ func advance(dt):
 			save()
 		return
 	if state==CUT:
+		if chainsaw() and (carrying or playing):drive_chain(dt)
 		if raised>0:
 			raised=maxf(0.0,raised-dt/(0.14 if not auto_cut() else LIFT_SECONDS))
 			drag_z*=exp(-dt*12.0)
@@ -1248,6 +1301,7 @@ func can_rest():
 
 func open_menu(id):
 	if id==PUB and not can_rest():return
+	stop_chain()
 	brush.reset()
 	if pub:
 		pub.release()
@@ -1283,6 +1337,7 @@ func open_menu(id):
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		stop_chain()
 		if brush:brush.reset()
 		if pub:pub.release()
 		carrying=false
@@ -1325,6 +1380,10 @@ func _input(e):
 			if e.pressed and e.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:accept_letter()
 			return
 		if e.keycode==KEY_SPACE:
+			if not menu and chainsaw():
+				playing=e.pressed
+				if not playing and not carrying:stop_chain()
+				return
 			playing=e.pressed and not menu and state==BAG
 			if playing and not robot:prepare_bag()
 			if e.pressed and not menu and state==CUT and motor:start_motor()
@@ -1374,10 +1433,11 @@ func _input(e):
 		else:
 			if peeling and state==LABEL and not menu:drop_tag(cursor)
 			if carrying and state in [CUT,BAG]:save()
+			if chainsaw() and not playing:stop_chain()
 			carrying=false
 			peeling=false
 	if e is InputEventMouseMotion and carrying and not menu:
-		if state==CUT:
+		if state==CUT and not chainsaw():
 			var path=e.relative
 			if axis==0:
 				axis_sample+=path

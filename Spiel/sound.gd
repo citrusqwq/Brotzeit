@@ -1,6 +1,11 @@
 extends Node
 var fx={}
-var muted=false
+var muted=false:
+	set(value):
+		muted=value
+		if value:chain_stop()
+var engine:AudioStreamPlayer
+var starter:AudioStreamPlayer
 var random=RandomNumberGenerator.new()
 var voices=[]
 var idx=0
@@ -47,6 +52,55 @@ func _ready():
 		snd.format=AudioStreamWAV.FORMAT_16_BITS
 		snd.data=bytes
 		fx[key]=snd
+	starter=chain_voice(false)
+	engine=chain_voice(true)
+
+# Ratchet, spring return and an engine loop with an integer number of cycles.
+func chain_voice(running):
+	var voice=AudioStreamPlayer.new()
+	add_child(voice)
+	var snd=AudioStreamWAV.new()
+	snd.mix_rate=22050
+	snd.format=AudioStreamWAV.FORMAT_16_BITS
+	var count=22050 if running else 7056
+	var samples=PackedByteArray()
+	samples.resize(2*count)
+	var noise=RandomNumberGenerator.new()
+	noise.seed=495
+	var low=0.
+	for i in count:
+		var t=float(i)/22050.
+		var n=noise.randf_range(-1.,1.)
+		low=lerpf(low,n,.32)
+		var v=0.
+		if running:
+			var a=TAU*116.*t+.37*sin(TAU*8.*t)
+			v=.16*sin(a)+.11*sin(2.*a)+.06*sin(4.*a)+.18*low+.025*sin(9.*a)
+		else:
+			var click=exp(-fmod(39.*t+94.*t*t,1.)*7.)
+			v=(.18*low+.57*click*(n-low))*sin(PI*i/count)
+			v+=.36*exp(-absf(t-.237)*78.)*sin(TAU*182.*t)
+		samples.encode_s16(i*2,clampi(roundi(v*32767.),-32767,32767))
+	snd.data=samples
+	if running:
+		snd.loop_mode=AudioStreamWAV.LOOP_FORWARD
+		snd.loop_end=count
+	voice.stream=snd
+	voice.volume_db=-12. if running else -5.
+	return voice
+
+func chain_start():
+	if not muted:starter.play()
+
+func chain_run(lifting):
+	if muted:return
+	engine.pitch_scale=1.19 if lifting else .97
+	if not engine.playing:engine.play()
+
+func chain_stop():
+	if engine and engine.playing:engine.stop()
+	if starter and starter.playing:starter.stop()
+
 func play(key,pitch=1.0,db=-6,tuned=false):
 	if muted:return
 	idx=(idx+1)%voices.size()
@@ -74,7 +128,7 @@ func stroke(tool,item,hard,forward,distance,where,depth):
 	var take=(previous_grain+random.randi_range(1,4))%5
 	previous_grain=take
 	var speed=smoothstep(0.01,0.49,distance)
-	var pitch=[1.0,0.81][tool]*[1.0,1.06,0.95,0.89,1.0,0.94,1.04,1.16,.96][item]
+	var pitch=[1.0,0.81,1.08][tool]*[1.0,1.06,0.95,0.89,1.0,0.94,1.04,1.16,.96][item]
 	pitch*=lerpf(0.91,1.09,speed)*(1.14 if forward else 0.91)
 	var edge=smoothstep(0.20,0.5,absf(where))
 	var release=smoothstep(0.92,1.0,depth)
