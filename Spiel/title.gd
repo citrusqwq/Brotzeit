@@ -32,6 +32,7 @@ func draw(ui,g):
 	ui.draw_rect(rect.grow(-5),SEAL,false,1,true)
 	ui.middle(ui.localize("杀面包模拟器"),0,10,26,SEAL,ui.head,width-24)
 	ui.draw_set_transform(Vector2.ZERO,0)
+	audio_controls(ui,g)
 	languages(ui,g)
 	var play=Rect2(CENTER-166,486,332,76)
 	var hover=ui.tap(play,"play")
@@ -53,6 +54,18 @@ func option(ui,y,label,key):
 	var hover=ui.tap(Rect2(CENTER-166,y-40,332,60),key,true)
 	ui.middle(ui.localize(label),CENTER,y,22,GOLD if hover else CREAM,ui.head)
 	if hover:ui.line(Vector2(CENTER-18,y+12),Vector2(CENTER+18,y+12),GOLD,2)
+
+func audio_controls(ui,g):
+	ui.pill(Rect2(976,51,108,50),Color("101c1de3"),7)
+	ui.line(Vector2(1030,63),Vector2(1030,89),Color("fff2d638"),1)
+	ui.audio_icon(Vector2(1002,76),GOLD if ui.tap(Rect2(976,51,54,50),"sound") else CREAM)
+	var ink=GOLD if ui.tap(Rect2(1030,51,54,50),"music") else CREAM
+	if not g.music.enabled:ink=ink.darkened(.31)
+	for p in [Vector2(1049,84),Vector2(1062,81)]:
+		ui.draw_circle(p,4.3,ink,true,-1,true)
+		ui.line(p+Vector2(3,0),p+Vector2(3,-17),ink,2.6)
+	ui.line(Vector2(1051,67),Vector2(1066,64),ink,4)
+	if not g.music.enabled:ui.line(Vector2(1043,63),Vector2(1070,89),SEAL,3)
 
 func languages(ui,g):
 	ui.pill(Rect2(1096,51,273,50),Color("101c1de3"),7)

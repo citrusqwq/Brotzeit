@@ -46,7 +46,8 @@ const STATS=9
 const HOME=10
 const FINALE=11
 const GEAR=12
-const LANGUAGE_FILE="user://language.cfg"
+const SETTINGS_FILE="user://language.cfg"
+var preferences=ConfigFile.new()
 const German=preload("res://de.gd")
 var german=false
 var title_scene
@@ -140,6 +141,7 @@ var stroke_dist=0.0
 var notes=[]
 var ui
 var sfx
+var music=preload("res://music.gd").new()
 var cursor=Vector2.ZERO
 var testmode=false
 var saved_pieces=[]
@@ -191,6 +193,7 @@ func _ready():
 	brush.build(self)
 	sfx=preload("res://sound.gd").new()
 	add_child(sfx)
+	add_child(music)
 	var stage=CanvasLayer.new()
 	add_child(stage)
 	ui=preload("res://ui.gd").new()
@@ -210,13 +213,16 @@ func _ready():
 			return
 	elif get_tree().current_scene==self:
 		medals.load_profile(Achievements.PROFILE)
-		var prefs=ConfigFile.new()
-		prefs.load(LANGUAGE_FILE)
-		set_language(prefs.get_value("display","de",OS.get_locale_language()=="de"))
+		preferences.load(SETTINGS_FILE)
+		set_language(preferences.get_value("display","de",OS.get_locale_language()=="de"))
+		load_audio_preferences()
 		has_save=FileAccess.file_exists(savefile) or FileAccess.file_exists("user://orders-v1.cfg")
 		enter_home()
 		return
-	else:restore()
+	else:
+		restore()
+		music.muted=sfx.muted
+		music.cue(true)
 	load_loaf()
 	show_pending()
 	if testmode:
@@ -233,10 +239,37 @@ func set_language(de,remember=false):
 	ui.use_fonts()
 	get_window().title="Brotzeit · "+localize("杀面包模拟器")
 	ui.queue_redraw()
-	if remember and not testmode and get_tree().current_scene==self:
-		var prefs=ConfigFile.new()
-		prefs.set_value("display","de",de)
-		prefs.save(LANGUAGE_FILE)
+	if remember:
+		preferences.set_value("display","de",de)
+		save_preferences()
+
+func save_preferences():
+	if not testmode and get_tree().current_scene==self:
+		preferences.save(SETTINGS_FILE)
+
+func load_audio_preferences():
+	music.enabled=preferences.get_value("audio","music",true)
+	# Respect a previously muted run before playing the first menu note.
+	if not preferences.has_section_key("audio","muted"):
+		var data=ConfigFile.new()
+		var file=savefile if FileAccess.file_exists(savefile) else "user://orders-v1.cfg"
+		if FileAccess.file_exists(file) and data.load(file)==OK:
+			var shop=data.get_value("bakery","shop",[])
+			if shop.size()==11:preferences.set_value("audio","muted",shop[8])
+	sfx.muted=preferences.get_value("audio","muted",false)
+	music.muted=sfx.muted
+
+func toggle_audio(only_music=false):
+	if only_music:
+		music.enabled=not music.enabled
+		preferences.set_value("audio","music",music.enabled)
+	else:
+		sfx.muted=not sfx.muted
+		music.muted=sfx.muted
+		preferences.set_value("audio","muted",sfx.muted)
+	music.sync()
+	save_preferences()
+	ui.queue_redraw()
 
 func enter_home():
 	open_menu(HOME)
@@ -245,9 +278,11 @@ func enter_home():
 	sync_tool(0)
 	title_scene=preload("res://title.gd").new(self)
 	get_viewport().disable_3d=true
+	music.cue(false)
 
 func play_game(fresh=false):
 	if menu!=HOME:return
+	music.cue(true)
 	get_viewport().disable_3d=false
 	title_scene=null
 	open_menu(0)
@@ -525,7 +560,10 @@ func restore():
 		# The old third tier only sped up the motor. Preserve double and full cuts.
 		levels[2]=[0,1,2,2,TWIN_LEVEL,RACK_LEVEL][levels[2]]
 		levels[4]=mini(levels[4],1)
-	labeling=shop[5];tool=shop[6];thickness=shop[7];sfx.muted=shop[8]
+	labeling=shop[5];tool=shop[6];thickness=shop[7]
+	sfx.muted=preferences.get_value("audio","muted",shop[8])
+	music.muted=sfx.muted
+	music.sync()
 	next_odd=shop[9];found=Ticket.discoveries(shop[10])
 	pub_best=data.get_value("bakery","pub_best",0)
 	pub_drinks=data.get_value("bakery","pub_drinks",0)
@@ -1377,6 +1415,7 @@ func mirror_motion():
 	if state==SEAL:shell_shadow.scale.x*=1.+.8*spread
 
 func advance(dt):
+	if menu in [0,WAREHOUSE,PUB]:music.advance(dt)
 	if static_menu() and notes.is_empty():return
 	if menu in [0,WAREHOUSE,PUB] and notes.is_empty():medals.tick(dt)
 	var idle=not testmode and quiet_bench()
@@ -1544,6 +1583,8 @@ func open_menu(id):
 	peeling=false
 	key_target=0
 	menu=id
+	music.paused=id in [1,4,BRIEF]
+	music.sync()
 	wake_time=1.
 	if menu==ALBUM:ui.album_focus()
 	intro_time=0.0
@@ -1587,6 +1628,9 @@ func flip_size():
 	else:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 func _input(e):
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_M:
+		toggle_audio()
+		return
 	if e is InputEventMouse or e is InputEventKey:wake_time=1.0
 	if menu==HOME:
 		if e is InputEventMouse:
@@ -1648,7 +1692,6 @@ func _input(e):
 				KEY_RIGHT,KEY_EQUAL:change_width(1)
 				KEY_B:
 					if can_choose():drawer_open=not drawer_open
-				KEY_M:sfx.muted=not sfx.muted;save()
 			return
 	if e is InputEventMouse:cursor=e.position
 	if static_menu() and e is InputEventMouse:ui.queue_redraw()

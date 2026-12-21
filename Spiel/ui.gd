@@ -681,8 +681,9 @@ func pause_panel(g):
 		return
 	middle(localize("暂停中    /    进度自动保存"),720,296,17,MUTED)
 	button(Rect2(518,346,404,58),localize("继续锯面包"),"menu",0,1,21)
-	button(Rect2(518,421,404,54),localize("切换全屏    F"),"fullscreen")
-	button(Rect2(518,492,196,54),localize("总音效   关") if g.sfx.muted else localize("总音效   开"),"sound",0,0 if g.sfx.muted else 3)
+	button(Rect2(518,421,196,54),localize("切换全屏    F"),"fullscreen")
+	button(Rect2(726,421,196,54),localize("背景音乐   开") if g.music.enabled else localize("背景音乐   关"),"music",0,3 if g.music.enabled else 0)
+	button(Rect2(518,492,196,54),localize("全部声音   关") if g.sfx.muted else localize("全部声音   开"),"sound",0,0 if g.sfx.muted else 3)
 	button(Rect2(726,492,196,54),localize("切片奖励音   开") if g.reward_sound else localize("切片奖励音   关"),"reward",0,3 if g.reward_sound else 0,17)
 	button(Rect2(518,563,196,54),localize("重新开始"),"menu",4)
 	button(Rect2(726,563,196,54),"简体中文" if g.german else "Deutsch","language",not g.german)
@@ -982,7 +983,8 @@ func hit(at):
 			"advertise":g.advertise()
 			"pour":g.pub.press()
 			"fullscreen":g.flip_size()
-			"sound":g.sfx.muted=not g.sfx.muted;g.save()
+			"sound":g.toggle_audio()
+			"music":g.toggle_audio(true)
 			"width":g.change_width(arg)
 			"drawer":g.drawer_open=not g.drawer_open
 			"bread":
