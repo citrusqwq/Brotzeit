@@ -135,6 +135,8 @@ func collect(tint,n):
 		shower=.36
 		if loose.size()==CAPACITY:
 			filled+=1
+			g.medals.track(18,filled)
+			g.medals.track(19,filled)
 			shelf.push_front(loose)
 			if shelf.size()>SLOTS:shelf.pop_back()
 			loose=PackedByteArray()

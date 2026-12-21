@@ -17,7 +17,9 @@ const PULL_START=.32
 const CHAIN_TIME=.34
 var chain_age=0.
 var slash=preload("res://katana.gd").new()
-var medal_time=0.
+const Achievements=preload("res://achievements.gd")
+const ALBUM=13
+var medals=Achievements.new()
 var owned_tools=[true,false,false,false]
 var owned_boards=initial_boards()
 var board_id=0
@@ -207,6 +209,7 @@ func _ready():
 			tester.start(self)
 			return
 	elif get_tree().current_scene==self:
+		medals.load_profile(Achievements.PROFILE)
 		var prefs=ConfigFile.new()
 		prefs.load(LANGUAGE_FILE)
 		set_language(prefs.get_value("display","de",OS.get_locale_language()=="de"))
@@ -250,7 +253,12 @@ func play_game(fresh=false):
 	title_scene.queue_free()
 	title_scene=null
 	open_menu(0)
-	if not fresh and has_save:restore()
+	if has_save:restore()
+	else:medals.restore(self,{})
+	if fresh:
+		# Import any legacy milestones before replacing the old run.
+		reset_game()
+		return
 	load_loaf()
 	show_pending()
 
@@ -343,6 +351,7 @@ func tick_orders(dt):
 		wait_for_item()
 		changed=true
 	supply.cancelled_orders+=gone.size()
+	if changed:medals.track(24,supply.cancelled_orders)
 	for old in gone:
 		if old.wholesale:inbox.defer_freight(rng)
 		nudge((localize("门店") if old.wholesale else localize("顾客"))+localize("取消了 #%04d")%old.number)
@@ -409,6 +418,8 @@ func accept_letter():
 	save()
 
 func wait_for_item():
+	medals.machine_used=false
+	medals.track(26,ticket.changes)
 	mirror_bag=null
 	bag_ready=false
 	dispenser.sync()
@@ -475,6 +486,8 @@ func save():
 	var data=ConfigFile.new()
 	var cuts=[]
 	for i in cutn:cuts.append(pieces[i].b-pieces[i].a)
+	medals.flush()
+	data.set_value("bakery","medals",medals.snapshot())
 	data.set_value("bakery","supply",supply.store())
 	data.set_value("bakery","receipts",receipts.history)
 	data.set_value("bakery","jars",jars.snapshot())
@@ -584,11 +597,15 @@ func restore():
 		var pending=0 if saved_state in [SEAL,MOVE] else work[8]
 		money=floori(maxi(0,money-pending)/2.0)
 
+	medals.restore(self,data.get_value("bakery","medals",{}))
+
 func reset_game():
 	brush.reset()
-	supply=Supply.new();checkpoint=0.0;notice_age=0.0;medal_time=0.
+	medals.clear_run()
+	supply=Supply.new();checkpoint=0.0;notice_age=0.0
 	supply.started=testmode
 	owned_tools=[true,false,false,false];owned_boards=initial_boards()
+	medals.track(12,owned_tools.count(true)+owned_boards.count(true))
 	board_id=0;select_board(0)
 	levels=[0,0,0,0,0]
 	tool=0;labeling=false;next_odd=Ticket.FIRST_ODD;found=Ticket.discoveries()
@@ -695,6 +712,9 @@ func can_choose():
 
 func choose(id):
 	if not can_choose() or id<0 or id>=ticket.bread_count():return
+	if state==CUT and selection!=id:
+		ticket.changes+=1
+		medals.track(26,ticket.changes)
 	if group:group.queue_free()
 	if shell_shadow:shell_shadow.queue_free()
 	machine_running=false
@@ -735,6 +755,7 @@ func get_gear(kind,id):
 			return
 		money-=cost
 		owned[id]=true
+		medals.bought(self)
 	if kind==1:
 		motor=false;machine_running=false
 		tool=id
@@ -758,6 +779,7 @@ func buy(i):
 		nudge(localize("还差 ")+euros(cost-money))
 		return
 	money-=cost;levels[i]+=1
+	medals.bought(self)
 	if i==2:
 		motor=true
 		machine_running=false
@@ -876,6 +898,7 @@ func prepare_bag():
 	save()
 
 func step_cut(quiet=false):
+	if motor:medals.machine_used=true
 	var blades=blade_count()
 	lastx=blade_x()
 	progress=0.0
@@ -903,9 +926,9 @@ func step_cut(quiet=false):
 		var in_flight=can_slash() and state==ENTER and phase<DROP_TIME
 		var remaining=DROP_TIME-phase if in_flight else 0.
 		slash.air_finish=in_flight
-		if in_flight and not quiet:
-			supply.air_cuts+=1
-			if supply.air_cuts==1:medal_time=2.
+		if not quiet:
+			if in_flight:supply.air_cuts+=1
+			medals.sliced(self,in_flight)
 		if state==ENTER and not in_flight:set_drop_pose(0.,0.)
 		go_bag()
 		if in_flight:phase=-remaining
@@ -1038,6 +1061,7 @@ func drop_tag(at,automatic=false):
 		if type_id>=4:
 			found[type_id-4]+=1
 			next_odd=orders+(rng.randi_range(5,7) if supply.bulk_intro else rng.randi_range(2,4))
+	medals.packed(self,automatic)
 	state=SEAL;phase=0;stamped=0.0;misdrop=0
 	machine_running=false
 	if ticket.rejected:nudge(localize("品种、厚度和标签需与订单一致"))
@@ -1056,6 +1080,7 @@ func expand_line():
 		return
 	money-=cost
 	supply.level+=1
+	medals.bought(self)
 	if supply.level==1:supply.automatic=true
 	sfx.play("ding",1.14,-7)
 	save()
@@ -1074,6 +1099,7 @@ func dispatch_order(id):
 	if job.is_empty():return
 	receipts.file(true)
 	money+=job.value
+	medals.delivered(self)
 	notice_age=0.
 	ui.hitboxes.clear()
 	depot.update(0)
@@ -1089,6 +1115,7 @@ func produce(dt):
 	notice_age=maxf(0.0,notice_age-dt)
 	if supply.jobs.is_empty():return
 	var finished=supply.advance(dt,loading_id())
+	medals.track(22,supply.perfect_chain)
 	if not finished.is_empty():notify_pickup(finished.back().id)
 	checkpoint+=dt
 	if checkpoint>=4.0 or not finished.is_empty():
@@ -1126,6 +1153,7 @@ func flying_crumb(pos,size,tint,spin,v,falling=false):
 func collect_gold(flakes):
 	supply.record.gold+=flakes
 	gold_remainder+=flakes
+	medals.track(20,floori(float(supply.record.gold)/FLAKES_PER_CENT))
 	if gold_remainder<FLAKES_PER_CENT:return
 	var cents=floori(float(gold_remainder)/FLAKES_PER_CENT)
 	gold_remainder%=FLAKES_PER_CENT
@@ -1327,7 +1355,8 @@ func mirror_motion():
 	if state==SEAL:shell_shadow.scale.x*=1.+.8*spread
 
 func advance(dt):
-	if menu==HOME:return
+	if menu in [HOME,ALBUM]:return
+	if menu in [0,WAREHOUSE,PUB] and notes.is_empty():medals.tick(dt)
 	ui.queue_redraw()
 	misdrop=maxf(0,misdrop-dt)
 	gold_time=maxf(0.,gold_time-dt)
@@ -1360,7 +1389,6 @@ func advance(dt):
 	if receipt_age==0.0 and dt>0.0:sfx.play("receipt",1.0,-7.0,true)
 	receipt_age+=dt
 	var previous=phase
-	medal_time=maxf(0.,medal_time-dt)
 	if slash.age<slash.FLASH:slash.age+=dt
 	phase+=dt
 	if state in [SEAL,MOVE]:stamped+=dt
@@ -1465,6 +1493,8 @@ func can_rest():
 
 func drink_finished():
 	pub_drinks+=1
+	medals.track(28,pub_drinks)
+	if menu==PUB and not supply.jobs.is_empty() and supply.jobs.front().id!=loading_id():medals.award(29)
 	if menu==FINALE:
 		supply.status=Supply.CREDITS
 		intro_time=0.
@@ -1485,6 +1515,7 @@ func open_menu(id):
 	peeling=false
 	key_target=0
 	menu=id
+	if menu==ALBUM:ui.album_focus()
 	intro_time=0.0
 	if id in [PUB,FINALE]:
 		if not pub:
@@ -1590,6 +1621,7 @@ func _input(e):
 				KEY_M:sfx.muted=not sfx.muted;save()
 			return
 	if e is InputEventMouse:cursor=e.position
+	if menu==ALBUM and e is InputEventMouse:ui.queue_redraw()
 	if brush.held and e is InputEventMouse:
 		if e is InputEventMouseMotion:brush.drag(cursor)
 		elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:

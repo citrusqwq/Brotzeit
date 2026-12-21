@@ -102,6 +102,7 @@ func drag(at):
 	var length=a.distance_to(b)
 	if length<.008:return
 	var delta=b-a
+	g.medals.track(21,0)
 	g.crumbs.sweep(a,b)
 	stroke+=length
 	if stroke>.22 and cooldown<=0:

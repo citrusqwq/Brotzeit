@@ -16,6 +16,7 @@ var air_cuts=0
 var play_seconds=0.0
 var partial_time=false
 var perfect_bags=0
+var perfect_chain=0
 var returned_bags=0
 var cancelled_orders=0
 var partial_history=false
@@ -100,6 +101,7 @@ func use_line(t):
 func accept(t,mirror_hit=false):
 	if t.complete():return 0
 	if t.rejected:
+		perfect_chain=0
 		returned_bags+=1
 		return 0
 	var perfect=t.marks.count(true)==4
@@ -107,7 +109,7 @@ func accept(t,mirror_hit=false):
 	# Only this recipe can take a copy. The belt handles whatever is left.
 	t.mirrored=mirror_hit and part.qty-part.done>=2 and t.marks[0]
 	var bags=2 if t.mirrored else 1
-	if perfect:perfect_bags+=bags
+	record_quality(perfect,bags)
 	part.done+=bags
 	part.auto=use_line(t) and part.done<part.qty
 	# Copies inherit this recipe's sample grade, just as they inherit its price.
@@ -130,6 +132,11 @@ func accept(t,mirror_hit=false):
 	set_recipe(job)
 	jobs.append(job)
 	return 0
+
+func record_quality(perfect,n):
+	if n<=0:return
+	if perfect:perfect_bags+=n
+	perfect_chain=mini(20,perfect_chain+n) if perfect else 0
 
 func set_recipe(job):
 	for part in job.lines:
@@ -174,7 +181,7 @@ func advance(seconds,loading_id=-1):
 		record.slices+=n*part.get("slices",1+floori(175./part.width))
 		part.done+=n
 		job.done+=n
-		if part.get("perfect",false):perfect_bags+=n
+		record_quality(part.get("perfect",false),n)
 		credit-=n
 		if job.done==job.qty:
 			jobs.pop_front()
@@ -186,7 +193,7 @@ func advance(seconds,loading_id=-1):
 
 func store():
 	return {"record":record,"air_cuts":air_cuts,"play_seconds":play_seconds,"partial_time":partial_time,
-		"perfect_bags":perfect_bags,"returned_bags":returned_bags,"cancelled_orders":cancelled_orders,
+		"perfect_bags":perfect_bags,"perfect_chain":perfect_chain,"returned_bags":returned_bags,"cancelled_orders":cancelled_orders,
 		"partial_history":partial_history,"retail_orders":retail_orders,"shipped":shipped,"freight":freight,"jobs":jobs,"ready":ready,"level":level,"automatic":automatic,
 		"credit":credit,"batches":batches,"status":status,"last":last,"contract":contract,
 		"bulk_intro":bulk_intro,"started":started}
@@ -197,6 +204,7 @@ func restore(data,old_count):
 	play_seconds=data.get("play_seconds",0.0)
 	partial_time=data.get("partial_time",not data.has("play_seconds"))
 	perfect_bags=data.get("perfect_bags",0)
+	perfect_chain=data.get("perfect_chain",0)
 	returned_bags=data.get("returned_bags",0)
 	cancelled_orders=data.get("cancelled_orders",0)
 	partial_history=data.get("partial_history",not data.has("perfect_bags"))

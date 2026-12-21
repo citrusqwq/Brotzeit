@@ -31,6 +31,7 @@ var marks=[]
 var caption=""
 var payout=0
 var mirrored=false
+var changes=0
 
 static func odd_count():return BASE_CENTS.size()-UNLOCK.size()
 
@@ -51,6 +52,7 @@ func needs_choice():
 
 func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false,christmas=false):
 	mirrored=false
+	changes=0
 	number=done+1
 	available=0
 	rejected=false
@@ -147,7 +149,7 @@ func expired(dt):
 
 func store():
 	return {"number":number,"patience":patience,"available":available,"qty":qty,"wholesale":wholesale,"lines":lines,"row":row,"value":value,"gross":gross,"weight":weight,
-		"labels":labels,"rejected":rejected,"letter":letter}
+		"labels":labels,"rejected":rejected,"letter":letter,"changes":changes}
 
 func restore(data):
 	number=data.number
@@ -166,12 +168,14 @@ func restore(data):
 	width=lines[row].width
 	rejected=data.rejected
 	letter=data.letter
+	changes=data.get("changes",0)
 
 static func full_price(id,pack_level):
 	return roundi(BASE_CENTS[id]*(100+PACK_PERCENT*pack_level)/100.0)
 
 func retry():
 	mirrored=false
+	changes=0
 	marks=[]
 	rejected=false
 	payout=0

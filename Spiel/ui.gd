@@ -650,14 +650,8 @@ func _draw():
 			draw_rect(Rect2(0,0,1440,900),Color("030c18bb"))
 			if g.menu in [1,4]:pause_panel(g)
 			else:shop(g)
-	if g.medal_time>0. and not g.menu:
-		var y=125-20*(1.-smoothstep(0.,.18,minf(2.-g.medal_time,g.medal_time)))
-		var w=294 if g.german else 206
-		var left=720-w*.5
-		pill(Rect2(left,y-33,w,66),Color("0c1928f8"),16,true)
-		ninja_medal(Vector2(left+43,y),true)
-		text(localize("成就解锁"),left+88,y-6,15,HONEY,body,w-100)
-		text(localize("面包忍者"),left+87,y+20,23,PAPER,head,w-100)
+	if not g.medals.pending.is_empty() and not g.notes.size() and g.menu in [0,g.WAREHOUSE,g.PUB]:
+		medal_toast(g)
 	elif g.notes.size():
 		var y=163 if g.menu==g.WAREHOUSE else (809 if g.menu else 144)
 		var width=head.get_string_size(g.notes[0],HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+52
@@ -688,7 +682,7 @@ func title_screen(g):
 		draw_rect(Rect2(0,0,1440,900),Color("030c18bb"))
 		pill(Rect2(418,287,604,326),PANEL,20,true)
 		middle(localize("确认重新开始"),720,368,28,PAPER,head)
-		middle(localize("设备金、设备、图鉴和统计都会重置。"),720,429,18,LIGHT,null,552)
+		middle(localize("本局进度将重置，已解锁的成就会保留。"),720,429,18,LIGHT,null,552)
 		button(Rect2(467,495,240,62),localize("取消"),"confirm_new",false,1,20)
 		button(Rect2(733,495,240,62),localize("新游戏"),"fresh",0,2,20)
 
@@ -702,7 +696,7 @@ func pause_panel(g):
 	middle("Brotzeit",720,252,52,HONEY,logo)
 	if g.menu==4:
 		middle(localize("清空这次试玩进度？"),720,344,26,PAPER,head)
-		middle(localize("设备金、设备、图鉴和统计都会重置。"),720,395,18,MUTED,null,464)
+		middle(localize("本局进度将重置，已解锁的成就会保留。"),720,395,18,MUTED,null,464)
 		button(Rect2(518,477,404,58),localize("取消"),"menu",1,1,21)
 		button(Rect2(518,556,404,58),localize("确认重新开始"),"reset",0,2,20)
 		return
@@ -726,14 +720,16 @@ func interval_text(inbox,windows):
 
 func shop(g):
 	pill(Rect2(236,85,968,730),PANEL,20,true)
-	var tabs=[2,g.GEAR,3,g.STATS]
+	var tabs=[2,g.GEAR,3,g.STATS,g.ALBUM]
 	for i in tabs.size():
-		button(Rect2(275+145*i,120,137,54),[localize("升级工坊"),localize("工具图鉴"),localize("面包图鉴"),localize("经营统计")][i],"menu",tabs[i],1 if g.menu==tabs[i] else 4,20)
-	text(localize("设备金"),877,154,17,MUTED)
-	text(g.euros(g.money),957,157,27,HONEY,small,153)
+		button(Rect2(275+145*i,120,137,54),[localize("升级工坊"),localize("工具图鉴"),localize("面包图鉴"),localize("经营统计"),localize("成就")][i],"menu",tabs[i],1 if g.menu==tabs[i] else 4,20)
+	middle(g.euros(g.money),1056,156,22,HONEY,small,110)
 	var hot=tap(Rect2(1115,119,56,56),"menu",0)
 	cross(Vector2(1143,147),HONEY if hot else PAPER)
 	line(Vector2(275,199),Vector2(1165,199),LOW,1.4)
+	if g.menu==g.ALBUM:
+		medal_album(g)
+		return
 	if g.menu==g.STATS:
 		statistics(g)
 		return
@@ -789,21 +785,81 @@ func order_unit(g,kind,value):
 	if kind!=0:return localize("袋")
 	return "Auftrag" if g.german and value==1 else localize("单")
 
-func ninja_medal(p,earned):
-	var gold=HONEY if earned else MUTED
-	var band=Color("ad3e29") if earned else LOW
-	draw_circle(p,26,INK,true,-1,true)
-	ring(p,26,gold,2)
-	# A scored loaf wearing a tied ninja mask.
-	for side in [-1,1]:
-		var tip=p+Vector2(32,side*8)
-		draw_colored_polygon(PackedVector2Array([p+Vector2(15,1),tip,tip+Vector2(-3,side*6)]),band)
-	pill(Rect2(p+Vector2(-18,-14),Vector2(36,29)),gold,12)
-	for i in [-1,0,1]:
-		var a=p+Vector2(7*i,-12)
-		line(a,a+Vector2(-3,6),INK,2)
-	pill(Rect2(p+Vector2(-19,-4),Vector2(38,13)),band,5)
-	for side in [-1,1]:line(p+Vector2(4*side,4),p+Vector2(12*side,1),PAPER,2.4)
+var pins=preload("res://badges.gd").new()
+var album_id=1
+
+func album_focus():
+	var ids=game.medals.earned.keys()
+	album_id=ids.back() if ids.size() else 1
+
+func medal_toast(g):
+	var a=g.medals
+	var id=a.pending.front()
+	var title=a.title(id,g.german)
+	var width=clampf(head.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x+118.,302. if g.german else 218.,472.)
+	var y=125-20*(1.-smoothstep(0.,.18,minf(2.3-a.toast,a.toast)))
+	var x=720.-width*.5
+	pill(Rect2(x,y-34,width,68),Color("0c1928fc"),16,true)
+	pins.medal(self,id,Vector2(x+42,y),30,true)
+	text(localize("成就解锁"),x+85,y-6,15,HONEY,body,width-101)
+	text(title,x+84,y+20,22,PAPER,head,width-101)
+
+func album_text(words,y,font_face,sz,tint,height):
+	var flags=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
+	var area=font_face.get_multiline_string_size(words,HORIZONTAL_ALIGNMENT_CENTER,265,sz,-1,flags)
+	while area.y>height and sz>14:
+		sz-=1
+		area=font_face.get_multiline_string_size(words,HORIZONTAL_ALIGNMENT_CENTER,265,sz,-1,flags)
+	draw_multiline_string(font_face,Vector2(881,y-area.y*.5+font_face.get_ascent(sz)),words,HORIZONTAL_ALIGNMENT_CENTER,265,sz,-1,tint,flags)
+
+func medal_album(g):
+	var a=g.medals
+	var lang=int(g.german)
+	var total=a.earned.size()
+	text(localize("徽章收藏册"),278,249,24,PAPER,head,222)
+	pill(Rect2(504,237,538,8),LOW,4)
+	if total:pill(Rect2(504,237,538*total/float(a.LAST),8),HONEY,4)
+	middle("%d / %d"%[total,a.LAST],1106,249,21,HONEY,mono,110)
+	var id=album_id
+	for n in a.LAST:
+		var r=Rect2(277+(n%6)*96,279+floori(n/6.)*102,86,92)
+		if tap(r,"medal",n+1):id=n+1
+	for n in a.LAST:
+		var k=n+1
+		var r=Rect2(277+(n%6)*96,279+floori(n/6.)*102,86,92)
+		var has=a.earned.has(k)
+		if id==k:pill(r.grow(2),HONEY,14)
+		pill(r,Color("2a4253") if id==k else (Color("223749") if has else INK),12)
+		pins.medal(self,k,r.get_center()-Vector2(0,7),35,has,a.hidden(k))
+		middle("%02d"%k,r.get_center().x,r.end.y-7,13,HONEY if id==k else (PAPER if has else MUTED),mono)
+	var has=a.earned.has(id)
+	var secret=a.hidden(id)
+	var data=a.BOOK[id]
+	var tint=HONEY if has else MUTED
+	pill(Rect2(862,279,303,500),INK,16)
+	text("%02d"%id,885,315,17,tint,mono)
+	middle(a.CATEGORIES[a.category(id)][lang],1033,315,17,tint,head,210)
+	pins.medal(self,id,Vector2(1014,413),81,has,secret)
+	var title=localize("隐藏成就") if secret else a.title(id,g.german)
+	if id==a.LAST and not g.german:title="德国面包文化\n非物质文化遗产"
+	album_text(title,542,head,24,PAPER,84)
+	var desc=data[(5 if secret else 3)+lang]
+	if id==a.LAST and has:desc=localize("你现在可以合法地对国外的面包发表意见了。")
+	album_text(desc,627,body,18,LIGHT,87)
+	line(Vector2(889,692),Vector2(1138,692),LOW,1)
+	if has:
+		pill(Rect2(912,712,204,46),Color("19473f"),21)
+		line(Vector2(939,735),Vector2(945,741),Color("9be6c2"),3)
+		line(Vector2(945,741),Vector2(957,728),Color("9be6c2"),3)
+		middle(localize("已解锁"),1028,742,18,Color("a6f1c4"),head,125)
+	elif secret or data[0]==1:
+		middle(localize("尚未解锁"),1014,740,18,MUTED,head)
+	else:
+		var value=a.count(id)
+		var amount=g.euros(value)+" / "+g.euros(data[0]) if id==20 else "%d / %d"%[value,data[0]]
+		middle(amount,1014,731,19,PAPER,mono,252)
+		pill(Rect2(894,747,239,6),LOW,3)
+		if value:pill(Rect2(894,747,239.*value/data[0],6),HONEY,3)
 
 func statistics(g):
 	var s=g.supply
@@ -833,9 +889,9 @@ func statistics(g):
 			var value="%d %s"%[row[1],order_unit(g,i,row[1])]
 			var w=head.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
 			text(value,x+428-w,y+38,21,HONEY if i==1 and j==0 else PAPER,head)
-	var earned=s.air_cuts>0
+	var earned=g.medals.earned.has(7)
 	pill(Rect2(278,606,588,92),INK,13)
-	ninja_medal(Vector2(326,652),earned)
+	pins.medal(self,7,Vector2(326,652),32,earned)
 	text(localize("面包忍者"),374,644,21,HONEY if earned else MUTED,head,285)
 	text(localize("用武士刀在落地前切完一整条"),374,675,17,LIGHT,body,465)
 	var count="× %d"%s.air_cuts if earned else localize("尚未解锁")
@@ -960,6 +1016,7 @@ func hit(at):
 					g.slash.press(at)
 					g.carrying=true
 			"start":g.start_motor()
+			"medal":album_id=arg
 			"gear":g.get_gear(arg[0],arg[1])
 			"reward":g.reward_sound=not g.reward_sound;g.save()
 			"toggle":g.toggle(arg)
@@ -971,7 +1028,7 @@ func hit(at):
 		var id=tag_at(at)
 		if id>=0:g.pick_tag(id);return true
 	if g.menu:
-		if g.menu in [2,3,g.GEAR,g.STATS] and not Rect2(236,85,968,730).has_point(at):g.open_menu(0)
+		if g.menu in [2,3,g.GEAR,g.STATS,g.ALBUM] and not Rect2(236,85,968,730).has_point(at):g.open_menu(0)
 		return true
 	return false
 

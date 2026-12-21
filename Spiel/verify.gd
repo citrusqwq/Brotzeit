@@ -1099,6 +1099,7 @@ func swing_to(p):
 	g._input(e)
 
 func special_tool_test():
+	g.medals=g.Achievements.new()
 	g.reset_game()
 	g.sfx.muted=true
 	g.money=4499
@@ -1142,7 +1143,7 @@ func special_tool_test():
 	mouse(mid,false)
 	assert(g.state==g.BAG and g.pieces.size()==12 and g.cutn==11 and g.phase<0.)
 	assert(g.supply.record.slices==12 and g.jars.unswept==g.jars.LOAF)
-	assert(g.supply.air_cuts==1 and g.medal_time>0. and g.money==500)
+	assert(g.supply.air_cuts==1 and g.medals.pending.has(7) and g.money==500)
 	run(1./60)
 	assert(g.group.position.y>g.PIECE_H)
 	run(1./60)
@@ -1261,10 +1262,11 @@ func special_tool_test():
 			space.keycode=KEY_SPACE
 			space.pressed=true
 			g._input(space)
-			assert(g.state==g.BAG and g.needs_bag() and not g.supply.air_cuts and not g.medal_time)
+			assert(g.state==g.BAG and g.needs_bag() and not g.supply.air_cuts and not g.medals.pending.has(7))
 		assert(g.cutn==21 and g.supply.record.slices==22)
 		g.reset_game()
 	# The bounce after first contact is too late. Only the first success gets a toast.
+	g.medals=g.Achievements.new()
 	g.money=4500
 	g.get_gear(1,g.KATANA)
 	for attempt in 3:
@@ -1275,10 +1277,10 @@ func special_tool_test():
 		run(.18 if not attempt else .1)
 		g.slash.strike(g,Vector2.LEFT)
 		assert(g.state==g.BAG and g.supply.air_cuts==attempt)
-		assert((g.medal_time>0.)==(attempt==1))
-		run(2.1)
+		assert(g.medals.pending.has(7)==(attempt==1))
+		run(2.5)
 	g.reset_game()
-	assert(g.supply.air_cuts==0)
+	assert(g.supply.air_cuts==0 and g.medals.earned.has(7))
 	print("SPECIAL TOOLS PASS: normal drop, air finishes, one-time medal, auto width, saw hold, pause, release, save and ",total," gold flakes")
 
 func christmas_test():
@@ -2212,6 +2214,167 @@ func equipment_migration_test():
 	g.reset_game()
 	print("MIGRATION PASS: all old slicers, merged labeler and one-time gold conversion")
 
+func achievement_rules_test():
+	g.medals=g.Achievements.new()
+	g.reset_game()
+	var a=g.medals
+	var s=g.supply
+	s.retail_orders=1
+	s.shipped=100
+	s.batches=1
+	s.level=4
+	s.status=g.Supply.SIGNED
+	a.delivered(g)
+	assert(a.earned.size()==5 and not a.count(6))
+	s.status=g.Supply.ARCHIVED
+	for i in 50:a.delivered(g)
+	g.clear_loaf()
+	g.ticket=g.new_ticket(false,1)
+	g.ticket.item=0
+	g.ticket.available=4
+	g.wait_for_item()
+	g.choose(0)
+	for i in 10:
+		g.state=g.CUT
+		assert(g.ticket.changes==i and not a.earned.has(26))
+		g.choose((i+1)%2)
+	assert(a.earned.has(26))
+	g.clear_loaf()
+	g.state=g.CUT
+	g.type_id=0
+	g.levels[2]=g.RACK_LEVEL
+	g.tool=g.KATANA
+	a.sliced(g,true)
+	a.machine_used=true
+	a.sliced(g,false)
+	assert(a.count(8)==0 and a.count(11)==1)
+	a.machine_used=false
+	for i in 10:a.sliced(g,true)
+	g.tool=g.CHAINSAW
+	for i in 20:a.sliced(g,false)
+	g.type_id=5
+	a.sliced(g,false)
+	g.type_id=g.BAUM
+	g.tool=1
+	a.sliced(g,false)
+	g.type_id=g.STOLLEN
+	g.board_id=g.CHRISTMAS
+	a.sliced(g,false)
+	g.owned_boards.fill(true)
+	g.owned_tools.fill(true)
+	g.money=0
+	a.bought(g)
+	g.found.fill(1)
+	g.ticket.marks=[true,true,true,true]
+	s.perfect_chain=20
+	a.packed(g,false)
+	a.packed(g,true)
+	assert(a.count(23)==0)
+	g.ticket.mirrored=true
+	for i in 30:a.packed(g,false)
+	g.jars.collect(1,20*g.jars.CAPACITY)
+	g.collect_gold(9999)
+	assert(not a.earned.has(20))
+	g.collect_gold(1)
+	s.cancelled_orders=9
+	g.ticket.patience=.001
+	g.state=g.ORDER
+	g.tick_orders(.01)
+	for id in range(1,27):assert(a.earned.has(id),"Missing medal %d"%id)
+	g.open_menu(g.PUB)
+	g.pub.liquid=g.pub.MARK
+	g.pub.foam=0.
+	g.pub.finish()
+	g.pub_drinks=19
+	g.drink_finished()
+	assert(a.earned.size()==28 and not a.earned.has(29))
+	s.jobs=[{"id":777}]
+	g.drink_finished()
+	s.jobs=[]
+	assert(a.earned.size()==30 and a.pending.back()==30)
+	g.open_menu(0)
+	g.medals=g.Achievements.new()
+	g.reset_game()
+	print("MEDAL RULES PASS: all 30, interrupted streaks and completion")
+
+func album_test():
+	g.reset_game()
+	g.medals=g.Achievements.new()
+	var a=g.medals
+	assert(a.BOOK.size()==31 and a.BOOK[9][0]==20)
+	var secrets=[]
+	for i in range(1,31):
+		if a.hidden(i):secrets.append(i)
+	assert(secrets==[11,14,15,21,24,25,26,29])
+	var profile=g.savefile+".album"
+	if full:a.load_profile(profile)
+	g.open_menu(2)
+	await shot("album-shop")
+	if full:g.open_menu(g.ALBUM)
+	else:click(Vector2(921,145))
+	assert(g.menu==g.ALBUM)
+	await shot("album-new")
+	if full:g.ui.album_id=14
+	else:click(Vector2(414,527))
+	hover_at(Vector2(240,450))
+	await shot("album-secret")
+	assert(g.ui.album_id==14)
+	g.open_menu(0)
+
+	# Real blade, real cut path. Choosing a tool or cutting stationery does not count.
+	g.money=500
+	g.get_gear(1,g.CHAINSAW)
+	assert(a.earned.has(25))
+	g.clear_loaf()
+	g.begin(5,false)
+	while g.state==g.CUT:g.step_cut()
+	assert(a.earned.has(15) and a.earned.has(13) and not a.count(9))
+	for i in 19:
+		g.clear_loaf()
+		g.begin(1,false)
+		while g.state==g.CUT:g.step_cut()
+		await get_tree().process_frame
+	assert(not a.earned.has(9) and a.count(9)==19)
+	if full:
+		reload_progress()
+		assert(g.medals.count(9)==19 and not g.medals.earned.has(9))
+	g.open_menu(g.ALBUM)
+	g.ui.album_id=9
+	await shot("album-19")
+	g.open_menu(0)
+	g.clear_loaf()
+	g.begin(0,false)
+	while g.state==g.CUT:g.step_cut()
+	assert(a.earned.has(9) and a.count(9)==20)
+	run(.25)
+	await shot("album-unlock")
+	g.reset_game()
+	assert(a.earned.has(9) and a.count(21)==0 and a.pending.is_empty())
+	if full:
+		var reopened=g.Achievements.new()
+		reopened.load_profile(profile)
+		assert(reopened.earned.has(9) and not reopened.earned.has(30))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(profile))
+		a.path=""
+	for id in [1,2,3,7,10,12,16,18,19,22,23,24,27,28]:a.award(id)
+	a.track(6,23)
+	g.open_menu(g.ALBUM)
+	g.ui.album_id=6
+	await shot("album-partial")
+	for id in range(1,29):a.award(id)
+	assert(a.earned.size()==28 and not a.earned.has(30))
+	a.award(29)
+	assert(a.earned.size()==30 and a.pending.back()==30)
+	g.ui.album_id=30
+	await shot("album-all")
+	g.set_language(not g.german)
+	await shot("album-alt")
+	g.set_language(not g.german)
+	g.open_menu(0)
+	g.medals=g.Achievements.new()
+	g.reset_game()
+	print("ALBUM PASS: 30 medals, 8 secrets, 19/20 chainsaw boundary, profile, reset and completion")
+
 func start(scene):
 	g=scene
 	for arg in OS.get_cmdline_user_args():
@@ -2220,6 +2383,12 @@ func start(scene):
 	await get_tree().process_frame
 	if "--home" in OS.get_cmdline_user_args():
 		await home_test()
+		get_tree().quit()
+		return
+	if "--album" in OS.get_cmdline_user_args():
+		await album_test()
+		achievement_rules_test()
+		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 		get_tree().quit()
 		return
 	unit_test()

@@ -282,6 +282,7 @@ func finish():
 	else:verdict="这杯按试饮装算。"
 	g.sfx.play("ding" if score>=93 else "clip",1.14,-10)
 	g.pub_best=maxi(score,g.pub_best)
+	g.medals.track(27,g.pub_best)
 	g.save()
 
 func update(dt):
