@@ -257,7 +257,7 @@ func new_ticket(delivery,qty):
 	serial=maxi(serial,orders)+1
 	var mixed=false
 	if delivery:
-		mixed=qty!=Supply.LARGE and supply.bulk_intro and (supply.batches==1 or rng.randf()<0.58)
+		mixed=not supply.is_final_order(qty) and supply.bulk_intro and (supply.batches==1 or rng.randf()<0.58)
 	else:
 		mixed=orders==14 or rng.randf()<0.55
 	# Receipt IDs can skip when somebody cancels. Unlocks depend on deliveries.
@@ -269,7 +269,7 @@ func new_ticket(delivery,qty):
 	slip.available=slip.bread_count()
 	slip.number=serial
 	if delivery:
-		slip.letter=qty==Supply.LARGE or not supply.bulk_intro
+		slip.letter=supply.is_final_order(qty) or not supply.bulk_intro
 		supply.bulk_intro=true
 		if not slip.letter:slip.patience=180.0
 	elif supply.shipped>=14:slip.patience=105.0

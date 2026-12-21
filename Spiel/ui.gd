@@ -234,9 +234,14 @@ func receipt_sheet(g):
 		draw_colored_polygon(PackedVector2Array([Vector2(x,314),Vector2(x+5.52,320),Vector2(x+11.04,314)]),paper)
 	for i in 15:
 		line(Vector2(3,18+i*19),Vector2(253,18+i*19),Color("af6f3010"),0.7)
-	text("Brotzeit",14,47,22,ink,logo)
-	pill(Rect2(110,24,54,27),accent,5)
-	middle(localize("供货") if order.wholesale else localize("前台"),137,43,15,Color.WHITE,head,49)
+	if order.wholesale:
+		pill(Rect2(12,21,153,33),accent,5)
+		var client=localize(g.supply.customer(order.qty))
+		middle(client+" · "+localize("%d 袋")%order.qty,88,43,16,Color.WHITE,head,144)
+	else:
+		text("Brotzeit",14,47,22,ink,logo)
+		pill(Rect2(110,24,54,27),accent,5)
+		middle(localize("前台"),137,43,15,Color.WHITE,head,49)
 	text("#%04d"%order.number,173,46,18,ink,mono)
 	for dy in [61,167,229]:
 		draw_dashed_line(Vector2(16,dy),Vector2(239,dy),Color(faint,.65),1.4,5.0)
@@ -253,7 +258,7 @@ func receipt_sheet(g):
 	if order.qty>1:
 		text("%d mm"%order.width,92,153,20,accent,mono)
 		var part=order.lines[order.row]
-		middle(localize("×%d 袋")%part.qty,201,153,16,ink,head)
+		middle(localize("×%d 袋")%part.qty,201,153,16,ink,head,87)
 	else:text("%2d mm"%order.width,140,153,25,accent,mono)
 	for i in 4:
 		var x=41+i*58
@@ -274,7 +279,7 @@ func receipt_sheet(g):
 		var c=ok if grade==4 else fail
 		var scale_factor=1.0+0.29*(1.0-smoothstep(g.STAMP_AT,g.STAMP_AT+0.15,g.stamped))
 		text("%d / 4"%grade,19,262,18,c,mono)
-		text(g.euros(order.payout*(2 if order.mirrored else 1)),15,290,21,ink,mono,73)
+		text(g.euros(order.net(order.payout*(2 if order.mirrored else 1))),15,290,21,ink,mono,73)
 		draw_set_transform_matrix(pose*Transform2D(-0.11,Vector2.ONE*scale_factor,0.0,Vector2(165,268)))
 		draw_rect(Rect2(-73,-24,146,48),c,false,3,true)
 		draw_rect(Rect2(-68,-19,136,38),c,false,1,true)
@@ -291,7 +296,7 @@ func receipt_sheet(g):
 			text("%dmm"%part.width,144,y,14,color,mono)
 			var progress="%d/%d"%[part.done,part.qty]
 			if part.auto:progress=localize("入线")
-			middle(progress,216,y,14 if part.qty<1000 else 12,ok if part.auto or part.done==part.qty else color,head)
+			middle(progress,215,y,14,ok if part.auto or part.done==part.qty else color,head,55)
 		if order.lines.size()==1:
 			middle(localize("本单共 %d 袋")%order.qty,127,295,15,faint,head)
 	else:
@@ -427,10 +432,10 @@ func header(g):
 		middle(localize("金屑  +")+g.euros(g.gold_gain),1210,110,17,Color(HONEY,alpha),head,142)
 	elif g.state==g.SEAL and g.stamped>=g.STAMP_AT:
 		var a=1.0-smoothstep(g.seal_time()-.15,g.seal_time(),g.stamped)
-		var label=localize("本单  ")+g.euros(g.ticket.payout)
+		var label=localize("本单  ")+g.euros(g.ticket.net(g.ticket.payout))
 		if g.ticket.qty>1:
-			label=localize("本袋  ")+g.euros(g.ticket.payout)
-			if g.ticket.mirrored:label="2 × "+g.euros(g.ticket.payout)
+			label=localize("本袋  ")+g.euros(g.ticket.net(g.ticket.payout))
+			if g.ticket.mirrored:label="2 × "+g.euros(g.ticket.net(g.ticket.payout))
 			if g.ticket.rejected:label=localize("这袋重做")
 			elif g.ticket.complete():label=(localize("待发货  ") if g.ticket.wholesale else localize("整单  "))+g.euros(g.ticket.value)
 		middle(label,1210,104,19,Color(PAPER,a),head)
@@ -934,7 +939,7 @@ func crate_icon(at,c):
 
 func brief(g):
 	var first=not g.supply.started
-	var big=g.ticket.qty==g.Supply.LARGE
+	var big=g.supply.is_final_order(g.ticket.qty)
 	draw_rect(Rect2(0,0,1440,900),Color("071526ad"))
 	var shift=24.0*(1.0-smoothstep(0,.35,g.intro_time))
 	var y=160+shift
@@ -995,7 +1000,7 @@ func warehouse_panel(g):
 	else:gold_color=PAPER
 	cross(Vector2(1346,94),gold_color)
 	if s.ready.is_empty():
-		text(localize("100 家门店   ·   每店 10 袋") if info.goal==s.LARGE else localize("仓内存货   ·   仅供货订单"),x,152,16,MUTED)
+		text(localize("100 家门店   ·   每店 10 袋") if info.title=="总部专单" else localize("仓内存货   ·   仅供货订单"),x,152,16,MUTED)
 		text("%d"%info.count,x,217,48,HONEY,small)
 		var offset=small.get_string_size(str(info.count),HORIZONTAL_ALIGNMENT_LEFT,-1,48).x
 		text(localize("/  %d 袋")%info.goal,x+offset+15,215,22,PAPER,head)
@@ -1020,10 +1025,10 @@ func warehouse_panel(g):
 		text(localize("%d / %d 袋")%[job.done,job.qty],x+17,449,23,green,head,245)
 		var time_left=ceili((job.qty-job.done-s.credit)/s.rate())
 		text(localize("约 %d 秒")%time_left,x+269,447,17,MUTED)
-		text(localize("设备金  ")+g.euros(job.value),x+17,496,17,MUTED)
+		text(localize("设备金  ")+g.euros(job.value),x+17,496,17,MUTED,null,230)
 		text(localize("排队  %d 批")%maxi(0,s.jobs.size()-1),x+258,496,17,MUTED)
 	elif pending:
-		text(localize("供货单   #%04d")%pending.number,x+17,400,19,PAPER,head)
+		text(localize(s.customer(pending.qty))+"   #%04d"%pending.number,x+17,400,19,PAPER,head,347)
 		text(localize("%d / %d 袋")%[pending.packed(),pending.qty],x+17,445,23,HONEY,head)
 		text(localize("每款各做一袋，剩余交给生产线") if s.use_line(pending) else localize("逐袋装箱，备齐后叫车发货"),x+17,490,18,MUTED,null,347)
 	elif s.ready.size():

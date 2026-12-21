@@ -4,7 +4,7 @@ extends RefCounted
 const RETAIL_GOAL=35
 const FREIGHT_GOAL=30
 # One entry per installed line level, starting with manual packing.
-const LOTS=[[5,6,8,10],[12,15,18,20],[25,30,35],[40,50,60],[70,80,90,100]]
+const LOTS=[[5,6,8,10],[15,18,20,25],[35,40,50,60],[80,90,100,120],[160,170,180,190,200,210,220,230,240,250,260,270,280,290,300]]
 const LARGE=1000
 const LANES=[0,1,2,4,8]
 const COST=[3500,6500,12500,24000]
@@ -75,8 +75,21 @@ func order_size(rng):
 	if first_supply_due():return 5
 	if invitation_ready():return LARGE
 	if not can_receive_freight():return 0
+	if status==ARCHIVED:return rng.randi_range(10,90)*10
 	var options=LOTS[level]
 	return options[rng.randi_range(0,options.size()-1)]
+
+func is_final_order(qty):
+	return qty==LARGE and status!=ARCHIVED
+
+func customer(qty):
+	if is_final_order(qty):return "连锁总部"
+	if qty>=500 and status==ARCHIVED:return "全国采购部"
+	if qty>=160:return "区域采购部"
+	if qty>=80:return "区域配送中心"
+	if qty>=35:return "门店联合订货"
+	if qty>=15:return "社区超市"
+	return "街角超市"
 
 func use_line(t):
 	return t.wholesale and level>0 and automatic
@@ -96,7 +109,7 @@ func accept(t,mirror_hit=false):
 	part.auto=use_line(t) and part.done<part.qty
 	# Copies inherit this recipe's sample grade, just as they inherit its price.
 	if part.auto:part.perfect=perfect
-	t.value+=t.payout*(bags+(part.qty-part.done if part.auto else 0))
+	t.add_bags(bags+(part.qty-part.done if part.auto else 0))
 	if not t.complete():return 0
 	if not t.wholesale:
 		retail_orders+=1
@@ -105,7 +118,7 @@ func accept(t,mirror_hit=false):
 		return t.value
 	var job={"id":t.number,"qty":t.qty,"done":t.packed(),"value":t.value,
 		"lines":t.lines.duplicate(true),"item":t.item,"width":t.width}
-	if t.qty==LARGE:
+	if is_final_order(t.qty):
 		status=RUNNING
 		contract=job
 	if job.done==job.qty:
@@ -138,7 +151,7 @@ func close_job(job):
 	freight+=job.qty
 	batches+=1
 	last=job
-	if job.qty==LARGE:
+	if is_final_order(job.qty):
 		status=SIGNED
 		contract=job
 
@@ -200,11 +213,20 @@ func restore(data,old_count):
 func rack_info(pending):
 	if status in [RUNNING,SIGNED]:
 		return {"title":"总部专单","count":contract.done,"per":50,"goal":LARGE}
-	if pending and pending.qty==LARGE:
+	if pending and is_final_order(pending.qty):
 		return {"title":"总部专单","count":pending.packed(),"per":50,"goal":LARGE}
+	# Size the cases for the whole queue so the scale stays put as it fills.
 	var total=0
 	for job in ready:total+=job.qty
-	for job in jobs:total+=job.done
-	if pending:total+=pending.packed()
-	var per=5 if total<=100 else 20
+	var reserved=total
+	for job in jobs:
+		total+=job.done
+		reserved+=job.qty
+	if pending:
+		total+=pending.packed()
+		reserved+=pending.qty
+	var per=5
+	for size in [5,10,20,25,50,75,100,150]:
+		per=size
+		if reserved<=20*per:break
 	return {"title":"门店供货","count":total,"per":per,"goal":20*per}

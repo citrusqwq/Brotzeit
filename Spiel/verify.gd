@@ -340,7 +340,11 @@ func production_test():
 		ceiling=options.back()
 		if not level:assert(ceiling<=10)
 		for trial in 80:assert(flow.order_size(g.rng) in options)
-	flow.batches=29
+	for delivered in [0,19,20,24,25,27,28,29]:
+		flow.batches=delivered
+		for i in 64:
+			var qty=flow.order_size(g.rng)
+			assert(qty>=160 and qty<=300 and qty%10==0)
 	assert(not flow.invitation_ready())
 	t.issue(150,999,g.Ticket.discoveries(),g.rng,80,true)
 	t.grade(t.item,[t.width],t.item,true,false,0)
@@ -379,8 +383,69 @@ func production_test():
 	assert(resumed.contract.done==1000 and resumed.status==g.Supply.SIGNED)
 	assert(resumed.advance(130).is_empty())
 	resumed.status=g.Supply.ARCHIVED
-	assert(resumed.order_size(g.rng) in resumed.LOTS.back())
+	var seen={}
+	var source=RandomNumberGenerator.new()
+	source.seed=106
+	for i in 2000:
+		var qty=resumed.order_size(source)
+		assert(qty>=100 and qty<=900 and qty%10==0)
+		seen[qty]=true
+	assert(seen.size()==81)
+	for id in 3:
+		t.issue(180+id,999,g.Ticket.discoveries(),source,900,true,true)
+		while not t.complete():
+			t.grade(t.item,[t.width],t.item,true,true,0)
+			resumed.accept(t)
+			if not t.complete():t.prepare_next()
+	assert(resumed.order_size(source)==0 and resumed.status==resumed.ARCHIVED)
+	var capacity=resumed.rack_info(null).goal
+	assert(capacity>=2700 and resumed.advance(340.).size()==3)
+	assert(resumed.rack_info(null).count==2700 and resumed.rack_info(null).goal==capacity)
+	for job in resumed.ready.duplicate():resumed.dispatch(job.id)
+	assert(resumed.status==resumed.ARCHIVED and not resumed.invitation_ready())
+	wholesale_price_test()
 	print("PRODUCTION PASS: 35 retail orders, five lot ranges, 30 closed batches + max line, migration, 1000 contract")
+
+func wholesale_price_test():
+	var flow=g.Supply.new()
+	var source=RandomNumberGenerator.new()
+	source.seed=405
+	var t=g.Ticket.new()
+	var previous=0
+	for qty in range(1,1001):
+		var units=g.Ticket.volume_weight(qty)
+		assert(units>previous and units<=qty*100)
+		if qty>1:assert(units*(qty-1)<=previous*qty)
+		previous=units
+	assert(g.Ticket.volume_weight(10)==1000 and g.Ticket.volume_weight(300)==7650)
+	flow.automatic=true
+	flow.level=4
+	t.issue(100,999,g.Ticket.discoveries(),source,300,true,true)
+	t.item=0
+	t.width=12
+	t.lines=[t.entry(0,12,100),t.entry(1,14,200)]
+	t.grade(0,[12],0,true,false,0)
+	flow.accept(t,true)
+	t.prepare_next()
+	var saved=t.store().duplicate(true)
+	var old=saved.duplicate(true)
+	old.erase("weight")
+	old.erase("gross")
+	old.value=5000
+	var legacy=g.Ticket.new()
+	legacy.restore(old)
+	legacy.grade(1,[14],1,true,false,0)
+	legacy.add_bags(200)
+	assert(legacy.value==17000)
+	t=g.Ticket.new()
+	t.restore(saved)
+	t.grade(1,[14],1,true,false,0)
+	flow.accept(t)
+	assert(t.gross==17000 and t.value==4335 and flow.jobs.front().value==4335)
+	flow.advance(38.)
+	assert(flow.dispatch(t.number).value==4335 and flow.record.income==4335)
+	assert(flow.dispatch(t.number).is_empty())
+	print("WHOLESALE PASS: 160-300 flat top tier, 81 endless sizes, mixed pricing, saved quotes, 2700 bags")
 
 func sample_order(mistake=false):
 	if g.ticket.needs_choice():g.choose(g.ticket.item)

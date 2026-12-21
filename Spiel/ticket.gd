@@ -15,6 +15,11 @@ var wholesale=false
 var lines=[]
 var row=0
 var value=0
+var gross=0
+var weight=100
+# Marginal share of full price in each quantity band. All recipes on the
+# same order get the same blended rate, regardless of sampling sequence.
+const BANDS=[[10,100],[25,80],[60,50],[120,30],[200,15],[500,7],[1000,4]]
 var rejected=false
 var letter=false
 var item=-1
@@ -53,6 +58,8 @@ func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false,christmas=fa
 	qty=quantity
 	wholesale=delivery
 	value=0
+	gross=0
+	weight=volume_weight(qty) if wholesale else qty*100
 	row=0
 	marks=[]
 	caption=""
@@ -93,6 +100,23 @@ func issue(done,odd,found,rng,quantity=1,delivery=false,mixed=false,christmas=fa
 			var third=choices[rng.randi_range(0,choices.size()-1)]
 			lines.append(entry(third,rng.randi_range(8,18),1))
 
+static func volume_weight(quantity):
+	var units=0
+	var lower=0
+	for band in BANDS:
+		units+=(mini(quantity,band[0])-lower)*band[1]
+		if quantity<=band[0]:return units
+		lower=band[0]
+	return units+(quantity-lower)*BANDS.back()[1]
+
+func net(cents):
+	return roundi(cents*weight/(qty*100.0))
+
+func add_bags(count):
+	# Round only the running order total, never each individual factory bag.
+	gross+=payout*count
+	value=net(gross)
+
 func entry(id,mm,amount):
 	return {"item":id,"width":mm,"qty":amount,"done":0,"auto":false}
 
@@ -122,7 +146,7 @@ func expired(dt):
 	return patience==0
 
 func store():
-	return {"number":number,"patience":patience,"available":available,"qty":qty,"wholesale":wholesale,"lines":lines,"row":row,"value":value,
+	return {"number":number,"patience":patience,"available":available,"qty":qty,"wholesale":wholesale,"lines":lines,"row":row,"value":value,"gross":gross,"weight":weight,
 		"labels":labels,"rejected":rejected,"letter":letter}
 
 func restore(data):
@@ -135,6 +159,9 @@ func restore(data):
 	lines=data.lines
 	row=data.row
 	value=data.value
+	# Honour prices on receipts already issued before volume pricing.
+	gross=data.get("gross",value)
+	weight=data.get("weight",qty*100)
 	item=lines[row].item
 	width=lines[row].width
 	rejected=data.rejected
