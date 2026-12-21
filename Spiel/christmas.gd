@@ -96,32 +96,44 @@ func decor(g,parent):
 	wire.material=green
 	var random=RandomNumberGenerator.new()
 	random.seed=2412
+	# Both sprays follow the board's rounded corners, just outside the brass rim.
+	var foliage=g.mat("8dd58a")
+	foliage.vertex_color_use_as_albedo=true
+	foliage.cull_mode=BaseMaterial3D.CULL_DISABLED
 	for side in [-1,1]:
-		var wreath=g.node(parent,Vector3(-4.81 if side<0 else 5.87,-.32,-3.39 if side<0 else 2.42))
-		wreath.rotation.y=.27 if side<0 else -1.08
+		var wreath=g.node(parent,Vector3(4.97*side,0,2.46*side))
+		if side<0:wreath.rotation.y=PI
 		var pine=g.mesh_data()
-		for j in 9:
-			var dir=Vector3(cos(j*2.4),.15+.09*sin(j*3.1),sin(j*2.4)*.64)
-			var tip=dir*(1.15+.38*random.randf())
-			for i in 68:
-				var p=tip*i/68.
-				var a=i*2.4
-				var d=dir*.28+Vector3(-dir.z*cos(a),sin(a),dir.x*cos(a))*.23
-				var k=pine[0].size()
-				var c=Color("387350").lerp(Color("103728"),random.randf())
-				for q in [p,p+dir*.067,p+d]:g.put(pine,q,Vector2(q.x,q.z),c)
-				pine[3].append_array(PackedInt32Array([k,k+1,k+2]))
-		var foliage=g.mat("ffffff")
-		foliage.vertex_color_use_as_albedo=true
-		foliage.cull_mode=BaseMaterial3D.CULL_DISABLED
+		for edge in 2:
+			var along=Vector3.LEFT if edge==0 else Vector3.FORWARD
+			var outward=Vector3.BACK if edge==0 else Vector3.RIGHT
+			var length=1.98 if edge==0 else 1.53
+			g.ao(wreath,length+1.48 if edge==0 else 1.2,1.2 if edge==0 else length+1.48,
+				along*(length*.5-.25)+outward*.57-Vector3.UP*.353,.79)
+			var corner=Vector3(.44,-.055,.44)
+			var bend=outward*.63-Vector3.UP*.075
+			sprig(g,pine,random,corner,bend+along*.36,.265)
+			sprig(g,pine,random,bend,corner+outward*.11,.25)
+			sprig(g,pine,random,corner-Vector3.UP*.125,bend+along*.28+outward*.165,.255)
+			for i in 6:
+				var t=i/6.
+				var root=bend+along*(t*length)-Vector3.UP*.158*t
+				for sign_dir in [-1,1]:
+					var spread=sign_dir*random.randf_range(.16,.33)*(1.-.45*t)
+					var tip=root+along*(.66-.29*t)+outward*spread
+					tip.y+=random.randf_range(.015,.095)
+					sprig(g,pine,random,root,tip,.255-.12*t)
+				sprig(g,pine,random,root-Vector3.UP*.13,root+along*.53-Vector3.UP*.13,.214-.094*t)
 		g.geo(wreath,g.solid(pine,foliage),null)
+		var ornaments=[Vector3(.055,.058,.64),Vector3(.48,.092,.45),Vector3(.69,.018,.02)]
 		for i in 3:
-			var p=Vector3(-.52+i*.47,.35,.22 if i!=1 else -.25)
-			var r=[.27,.33,.2][i]
+			var p=ornaments[i]
+			var r=[.185,.247,.141][i]
 			g.ellipsoid(wreath,Vector3.ONE*r,p,g.gold if i==0 else red)
-			g.cylinder(wreath,.064,.1,p+Vector3.UP*r,g.gold,"y",10)
-		var cone=g.node(wreath,Vector3(.76 if side<0 else -.99,.27,-.16))
-		cone.rotation.z=-1.24
+			g.cylinder(wreath,.043,.062,p+Vector3.UP*r,g.gold,"y",10)
+		var cone=g.node(wreath,Vector3(-.43,.008,.61))
+		cone.rotation=Vector3(.13,-.28,1.36)
+		cone.scale=Vector3.ONE*.83
 		var scales=MultiMesh.new()
 		scales.transform_format=MultiMesh.TRANSFORM_3D
 		var seed=SphereMesh.new()
@@ -138,3 +150,19 @@ func decor(g,parent):
 		var seed_head=MultiMeshInstance3D.new()
 		seed_head.multimesh=scales
 		cone.add_child(seed_head)
+
+func sprig(g,pine,random,root,tip,radius):
+	var axis=(tip-root).normalized()
+	var across=axis.cross(Vector3.UP).normalized()
+	for i in 58:
+		var t=i/58.
+		var p=root.lerp(tip,t)
+		var a=i*2.4
+		var fan=across*cos(a)+Vector3.UP*sin(a)*.78
+		var d=(axis*(.88+.36*t)+fan*(1.-t*.62))*radius*random.randf_range(.8,1.19)
+		var c=Color("062719").lerp(Color("266345"),random.randf())
+		var k=pine[0].size()
+		g.put(pine,p,Vector2.ZERO,c)
+		g.put(pine,p+axis*radius*.24,Vector2.RIGHT,c)
+		g.put(pine,p+d,Vector2.UP,c.lerp(Color("629768"),.46))
+		pine[3].append_array(PackedInt32Array([k,k+1,k+2]))
