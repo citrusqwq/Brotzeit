@@ -1092,15 +1092,24 @@ func drag_brush(x,z):
 	move.position=g.camera.unproject_position(Vector3(x,0,z))
 	g._input(move)
 
+func swing_to(p):
+	var e=InputEventMouseMotion.new()
+	e.position=p
+	e.relative=p-g.cursor
+	g._input(e)
+
 func special_tool_test():
 	g.reset_game()
 	g.sfx.muted=true
-	g.money=1300
+	g.money=4499
+	g.get_gear(1,g.KATANA)
+	assert(g.tool==0 and not g.owned_tools[g.KATANA])
+	g.money=5000
 	g.open_menu(g.GEAR)
 	await shot("tool-shop")
-	if full:g.get_gear(1,g.ACCORDION)
+	if full:g.get_gear(1,g.KATANA)
 	else:click(Vector2(1057,459))
-	assert(g.tool==g.ACCORDION and g.money==500)
+	assert(g.tool==g.KATANA and g.money==500)
 	g.open_menu(0)
 	g.supply.shipped=16
 	g.ticket=g.new_ticket(false,1)
@@ -1109,30 +1118,37 @@ func special_tool_test():
 	g.ticket.lines=[g.ticket.entry(1,15,1)]
 	g.wait_for_item()
 	g.choose(1)
-	run(1.)
-	for mm in [8,18,15]:
-		width_to(mm)
-		run(.5)
-		assert(is_equal_approx(g.specialty.blades[4].position.x,mm*g.U*4))
-	assert(g.CUT_POWER[g.tool]==.85 and g.blade_count()==5)
-	await shot("accordion")
-	for n in [5,10,11]:
-		var before=g.cutn
-		for i in 12:
-			stroke(1 if g.drag_z<=0 else -1)
-			if g.cutn>before:break
-		assert(g.cutn==n)
-		if n==5:
-			run(.24)
-			for j in 5:assert(g.pieces[j].fall>0.)
-			await shot("accordion-fall")
-			if full:
-				reload_progress()
-				assert(g.tool==g.ACCORDION and g.cutn==5)
-		if n==10:
-			assert(g.blade_count()==1 and not g.specialty.blades[1].visible)
-		run(.4)
-	assert(g.state==g.BAG and g.pieces.size()==12)
+	g.change_width(1)
+	assert(g.thickness==15 and g.auto_width())
+	run(.79)
+	assert(g.state==g.ENTER and g.group.position.y>1.)
+	await shot("katana-drop")
+	mouse(Vector2(70,664),true)
+	swing_to(Vector2(280,680))
+	mouse(Vector2(280,680),false)
+	assert(g.cutn==0)
+	var mid=g.slash.point(g,.5)
+	mouse(mid-Vector2(320,0),true)
+	swing_to(mid-Vector2(310,0))
+	assert(g.cutn==0)
+	swing_to(mid)
+	swing_to(mid+Vector2(290,0))
+	assert(g.cutn==6 and g.state==g.ENTER and g.ticket.patience<0.)
+	run(.1)
+	await shot("katana-first")
+	run(.12)
+	swing_to(mid-Vector2(200,0))
+	mouse(mid,false)
+	assert(g.state==g.BAG and g.pieces.size()==12 and g.cutn==11 and g.phase<0.)
+	assert(g.supply.record.slices==12 and g.jars.unswept==g.jars.LOAF)
+	run(.1)
+	await shot("katana-finish")
+	run(.55)
+	assert(is_equal_approx(g.group.position.y,g.PIECE_H) and g.needs_bag())
+	await shot("katana-land")
+	if full:
+		reload_progress()
+		assert(g.state==g.BAG and g.cutn==11 and g.tool==g.KATANA)
 	g.prepare_bag()
 	g.pull(500)
 	run(.8)
@@ -1140,7 +1156,7 @@ func special_tool_test():
 	g.drop_tag(g.tag_center())
 	assert(g.ticket.marks.count(true)==4 and g.money==560)
 	g.open_menu(g.GEAR)
-	await shot("accordion-owned")
+	await shot("katana-owned")
 	if full:g.get_gear(1,g.CHAINSAW)
 	else:click(Vector2(832,459))
 	assert(g.money==60 and g.tool==g.CHAINSAW)
@@ -1197,7 +1213,49 @@ func special_tool_test():
 	for count in g.crumbs.gold_counts.values():total+=count
 	assert(total==g.cutn*18*3)
 	g.reset_game()
-	print("SPECIAL TOOLS PASS: 5+5+1 cuts, widths, saw hold, pause, release, save and ",total," gold flakes")
+	# Thinnest cut: pause and resume between swings, or land and finish.
+	for air in [true,false]:
+		g.supply.shipped=16
+		g.ticket=g.new_ticket(false,1)
+		g.ticket.item=2
+		g.ticket.width=8
+		g.ticket.lines=[g.ticket.entry(2,8,1)]
+		g.wait_for_item()
+		g.money=4500
+		g.get_gear(1,g.KATANA)
+		assert(g.thickness==8)
+		g.choose(2)
+		run(.67)
+		var center=g.slash.point(g,.5)
+		var diagonal=Vector2(305,126)
+		mouse(center-diagonal,true)
+		swing_to(center+diagonal)
+		assert(g.state==g.ENTER and g.cutn==11)
+		if air:
+			run(.24)
+			swing_to(center-diagonal)
+			mouse(center,false)
+			assert(g.phase<0. and g.state==g.BAG)
+			g.robot=true
+			run(.1)
+			assert(not g.bag_ready)
+			run(1.)
+			assert(g.state==g.LABEL)
+		else:
+			mouse(center,false)
+			if full:
+				reload_progress()
+				assert(g.state==g.CUT and g.cutn==11)
+			run(2.)
+			assert(g.state==g.CUT and g.cutn==11)
+			var space=InputEventKey.new()
+			space.keycode=KEY_SPACE
+			space.pressed=true
+			g._input(space)
+			assert(g.state==g.BAG and g.needs_bag())
+		assert(g.cutn==21 and g.supply.record.slices==22)
+		g.reset_game()
+	print("SPECIAL TOOLS PASS: two airborne slashes, auto width, saw hold, pause, release, save and ",total," gold flakes")
 
 func christmas_test():
 	g.reset_game()
@@ -2202,7 +2260,7 @@ func start(scene):
 		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 		get_tree().quit()
 		return
-	assert(g.sfx.fx.size()==46)
+	assert(g.sfx.fx.size()==47)
 	for sound in g.sfx.fx.values():assert(sound.get_length()>0.09)
 	# Exercise the real players through this test instance's silent mixer.
 	AudioServer.set_bus_mute(0,true)
@@ -2651,7 +2709,7 @@ func start(scene):
 	print("RECEIPT PASS: marks on beat, pause, perfect and partial stamps, next slip")
 	print("AUDIO PASS: new tickets, mute, 12 manual and 8 motor pitches, gap, reload, next order")
 	print("EURO PASS: first perfect 50 cents, no slice money, retries, one payout, balance, upgrades")
-	print("WORKSHOP PASS: 46 sounds, drop timing, rewards, gear, upgrades, ownership, reset")
+	print("WORKSHOP PASS: 47 sounds, drop timing, rewards, gear, upgrades, ownership, reset")
 	assert(g.state==g.ORDER and g.ticket.number==1 and g.money==0 and not g.motor)
 	if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 	print("ORDER PASS: 14 packs, drops, receipts, save, automation, reset")

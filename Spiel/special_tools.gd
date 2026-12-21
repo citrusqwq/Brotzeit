@@ -1,62 +1,17 @@
 extends RefCounted
 
-var blades=[]
-var hinges=[]
-var grip
 var teeth
 var starter
 var cord
 var travel=0.
-var deployed=0
-var pitch=0.
 const LINKS=66
 const BAR=5.1
 const RADIUS=.246
 const LOOP=2.*(BAR+PI*RADIUS)
 
 func build(g):
-	var frame=g.node(g)
-	g.tools.append(frame)
-	var teal=g.mat("097678",.28,.25)
-	var edge=g.mat("85d4c0",.27,.23)
-	# Reuse the two pieces of the serrated steel blank, without its handle.
-	for i in 5:
-		var blade=g.node(frame)
-		blades.append(blade)
-		for j in 2:blade.add_child(g.knife.get_child(j).duplicate())
-		g.box(blade,Vector3(.069,.085,5.55),Vector3(0,.419,-.105),teal)
-		g.box(blade,Vector3(.083,.32,.54),Vector3(0,.256,2.822),teal)
-		g.cylinder(blade,.055,.14,Vector3(0,.27,2.74),g.gold,"x",16)
-		if i<4:
-			var joint=g.node(frame)
-			hinges.append(joint)
-			for side in [-1,1]:
-				g.box(joint,Vector3(1.,.048,.072),Vector3(0,.46+.03*side,2.8),g.gold)
-			g.cylinder(joint,.044,.15,Vector3(0,.46,2.8),g.dark,"y",12)
-	grip=g.node(frame)
-	g.cylinder(grip,.148,.35,Vector3(0,.285,3.05),g.gold,"z")
-	g.cylinder(grip,.183,1.08,Vector3(0,.285,3.69),teal,"z")
-	g.ellipsoid(grip,Vector3(.183,.183,.16),Vector3(0,.285,4.23),teal)
-	for z in [3.23,3.31,4.1,4.18]:g.cylinder(grip,.188,.041,Vector3(0,.285,z),edge,"z",20)
-	spread(5,15*g.U)
+	g.tools.append(preload("res://katana.gd").model(g))
 	build_chainsaw(g)
-
-func spread(count,spacing):
-	if count==deployed and spacing==pitch:return
-	deployed=count
-	pitch=spacing
-	for i in blades.size():
-		blades[i].visible=i<count
-		blades[i].position.x=i*spacing
-		if i>=hinges.size():continue
-		var joint=hinges[i]
-		joint.visible=i<count-1
-		joint.position.x=(i+.5)*spacing
-		for j in 2:
-			var strut=joint.get_child(j)
-			strut.scale.x=Vector2(spacing,.42).length()
-			strut.rotation.y=atan2(.42,spacing)*(1 if j else -1)
-	grip.position.x=(count-1)*spacing*.5
 
 func build_chainsaw(g):
 	var saw=g.node(g)

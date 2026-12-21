@@ -23,7 +23,7 @@ func _ready():
 	for key in ["fall","land0","land1","land2","land3","reward","receipt","check","miss","stamp","perfect","tear","gulp0","gulp1","gulp2","coaster","sweep"]:load_sample(key)
 	for material in 5:
 		for variant in 5:load_sample("grain%d_%d"%[material,variant])
-	for entry in [["film",0.15],["clip",0.16],["ding",0.52],["motor",0.36]]:
+	for entry in [["film",0.15],["clip",0.16],["ding",0.52],["motor",0.36],["slash",.36]]:
 		var key=entry[0]
 		var bytes=PackedByteArray()
 		var count=int(22050*entry[1])
@@ -45,6 +45,11 @@ func _ready():
 				"film":v=(high*0.28+0.36*raw)*crunch+raw*0.04*sin(x*PI)
 				"clip":v=(raw*0.32+0.3*sin(5840*t))*exp(-98*t)+(raw*0.35+0.26*sin(3200*t))*exp(-109*abs(t-0.048))
 				"ding":v=0.24*sin(TAU*659*t)*exp(-9*t)+0.22*sin(TAU*988*t)*exp(-11*abs(t-0.11))+0.136*sin(TAU*1318*t)*exp(-13*abs(t-0.22))
+				"slash":
+					var gust=exp(-106.*(x-.19)*(x-.19))
+					var ring=sin(TAU*1700*t)+.47*sin(TAU*2587*t)
+					v=gust*(.74*filt+.08*high+.078*sin(TAU*(970.-1000.*t)*t))
+					v+=.113*ring*smoothstep(.04,.065,t)*exp(-13.*maxf(0.,t-.065))
 				"motor":v=sin(PI*x)*(0.082*sin(TAU*(112+sin(PI*x)*8)*t)+0.09*filt+0.03*raw)
 			bytes.encode_s16(i*2,clampi(int(v*minf(1.0,i/18.0)*32764),-32766,32766))
 		var snd=AudioStreamWAV.new()

@@ -455,7 +455,7 @@ func header(g):
 
 func motion_track(g):
 	# A single, quiet stroke gauge. The slice count is shown in the header.
-	var cutting=g.state==g.CUT and not g.auto_cut() and not g.chainsaw() and (g.carrying or g.progress>0)
+	var cutting=g.state==g.CUT and not g.auto_cut() and not g.chainsaw() and not g.katana() and (g.carrying or g.progress>0)
 	var bagging=g.state==g.BAG and g.bag_ready and not g.robot
 	if not cutting and not bagging:return
 	var value=g.progress if cutting else g.drawn
@@ -640,6 +640,7 @@ func _draw():
 	elif g.menu==g.BRIEF:
 		brief(g)
 	else:
+		if g.state in [g.ENTER,g.CUT,g.BAG]:g.slash.draw(self)
 		header(g)
 		footer(g)
 		if g.state==g.LABEL:peel(g)
@@ -879,9 +880,12 @@ func gear_collection(g):
 		var i=knives[column]
 		var first=localize("按住连续切片")
 		var second=localize("碎屑 ×3")
-		if i!=g.CHAINSAW:
+		if i==g.KATANA:
+			first=localize("自动调厚 · 来回两斩")
+			second=localize("空中也能斩")
+		elif i!=g.CHAINSAW:
 			first=(localize("基础切深   × %.2f")%g.CUT_POWER[i]).replace(".","," if g.german else ".")
-			second=localize("一次最多切 5 片") if i==g.ACCORDION else ""
+			second=""
 		gear_card(g,1,i,column,250,blades[i],g.TOOLS[i],first,second)
 	collection_heading("砧板",530,g.owned_boards.count(true),boards.size())
 	var mats=gear_order(g.GEAR_COST[2])
@@ -918,7 +922,11 @@ func hit(at):
 			"sound":g.sfx.muted=not g.sfx.muted;g.save()
 			"width":g.change_width(arg)
 			"drawer":g.drawer_open=not g.drawer_open
-			"bread":g.choose(arg)
+			"bread":
+				g.choose(arg)
+				if g.can_slash():
+					g.slash.press(at)
+					g.carrying=true
 			"start":g.start_motor()
 			"gear":g.get_gear(arg[0],arg[1])
 			"reward":g.reward_sound=not g.reward_sound;g.save()

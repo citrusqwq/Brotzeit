@@ -33,16 +33,17 @@ func render():
 		await snap(vp,"tray%d"%id)
 		parent.queue_free()
 	for id in (0 if only>=0 or boards_only else scene.tools.size()):
-		if cutters and id<scene.ACCORDION:continue
+		if cutters and id<scene.KATANA:continue
+		if "katana" in args and id!=scene.KATANA:continue
 		var parent=scene.tools[id]
 		parent.show()
 		scene.camera.position=Vector3(-12,5,4)
 		scene.camera.look_at(Vector3(0,0.51,0.55))
 		scene.camera.fov=20.7
-		if id>=scene.ACCORDION:
+		if id>=scene.KATANA:
 			scene.camera.position=Vector3(-9,9,6)
-			scene.camera.look_at(Vector3(.5 if id==scene.ACCORDION else 0.,.5,.68))
-			scene.camera.fov=23.
+			scene.camera.look_at(Vector3(0.,.3,.24) if id==scene.KATANA else Vector3(0.,.5,.68))
+			scene.camera.fov=21. if id==scene.KATANA else 23.
 		await snap(vp,"tool%d"%id)
 		parent.hide()
 	for id in (0 if cutters else scene.boards.size()):

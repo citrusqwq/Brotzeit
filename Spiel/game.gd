@@ -9,13 +9,13 @@ const RACK_LEVEL=4
 const CUT_SECONDS=[0.,.23,.23,.23,Rack.CUT_TIME]
 const LIFT_SECONDS=.18
 const NAMES=["精磨刀刃","精品包装","自动切片机","自动套袋机","自动贴标机"]
-const TOOLS=["锯齿面包刀","木工手锯","手风琴刀","面包毁灭者"]
-const GEAR_COST=[[],[0,150,800,500],[0,500,500,500]]
-const CUT_POWER=[1.0,1.90,.85]
+const TOOLS=["锯齿面包刀","木工手锯","面包武士刀","面包毁灭者"]
+const GEAR_COST=[[],[0,150,4500,500],[0,500,500,500]]
+const CUT_POWER=[1.0,1.90]
 const PULL_START=.32
 const CHAIN_TIME=.34
 var chain_age=0.
-var spread_mm=0.
+var slash=preload("res://katana.gd").new()
 var owned_tools=[true,false,false,false]
 var owned_boards=initial_boards()
 var board_id=0
@@ -287,7 +287,7 @@ func pending_delivery():
 	return null
 
 func can_swap():
-	return waiting and (state in [ORDER,ENTER] or (state==CUT and cutn==0 and progress==0 and not auto_cut()))
+	return waiting and (state==ORDER or (state in [ENTER,CUT] and cutn==0 and progress==0 and not auto_cut()))
 
 func clear_loaf():
 	mirror_bag=null
@@ -460,7 +460,7 @@ func load_loaf():
 		packet[1].show()
 		group.position.x=start_x-0.64
 		group.rotation.y=0.23
-	if state==CUT:
+	if state==CUT and not katana():
 		progress=saved_progress
 		drag_z=saved_z
 	match_ticket_width()
@@ -493,7 +493,9 @@ func save():
 	data.set_value("bakery","collection",[owned_tools,owned_boards,board_id,reward_sound])
 	data.set_value("bakery","ticket",[ticket.number,ticket.item,ticket.width,ticket.labels])
 	data.set_value("bakery","bag_ready",state==BAG and bag_ready)
-	data.set_value("bakery","work",[state,selection,cuts,progress,drag_z,drawn,length_mm,machine_running])
+	# Resume an interrupted air combo with its first slices safely on the board.
+	var resume_state=CUT if state==ENTER and cutn>0 else state
+	data.set_value("bakery","work",[resume_state,selection,cuts,progress,drag_z,drawn,length_mm,machine_running])
 	if data.save(savefile)!=OK:nudge(localize("进度保存失败，请检查可用空间"))
 
 func restore():
@@ -607,6 +609,9 @@ func reset_game():
 
 func begin(id,slide,resume_mm=0):
 	selection=id
+	slash.age=slash.FLASH
+	slash.descent=0.
+	if katana():thickness=ticket.width
 	stroke_dist=0.0;grain_clock=0.0
 	drawer_open=false;drawer_amount=0.0;peeling=false;picked_tag=-1
 	prepare_shape(id,resume_mm)
@@ -646,8 +651,14 @@ func build_tail(width):
 			var it=pieces[i]
 			it.shell.set_instance_shader_parameter("cut_limits",Vector2(0 if i>0 and i<=cutn else -5,(it.b-it.a)*U if i<cutn else 5.0))
 
+func katana():
+	return not motor and tool==KATANA
+
+func can_slash():
+	return katana() and state in [ENTER,CUT]
+
 func auto_width():
-	return motor and levels[2]>=2
+	return katana() or (motor and levels[2]>=2)
 
 func match_ticket_width():
 	if not auto_width() or state not in [ORDER,ENTER,CUT] or thickness==ticket.width:return
@@ -725,6 +736,9 @@ func get_gear(kind,id):
 	if kind==1:
 		motor=false;machine_running=false
 		tool=id
+		carrying=false;playing=false;key_target=0
+		if can_slash():progress=0.;raised=0.
+		match_ticket_width()
 		sync_tool(0)
 	else:
 		board_id=id
@@ -761,6 +775,7 @@ func toggle(i):
 	if i==2:
 		motor=not motor
 		machine_running=false
+		if can_slash():progress=0.;raised=0.
 		match_ticket_width()
 	if i==3:robot=not robot
 	if i==4:
@@ -786,8 +801,9 @@ func blade_count():
 	if full_rack() and state==CUT:
 		# An off-size cut already started by hand must finish on its own.
 		return pieces.size()-cutn-1 if thickness==ticket.width else 1
-	if tool==ACCORDION and not motor and state==CUT:
-		return mini(5,pieces.size()-cutn-1)
+	if can_slash():
+		var remaining=pieces.size()-cutn-1
+		return ceili(remaining*.5) if cutn==0 and remaining>8 else remaining
 	return 2 if paired_cut() else 1
 
 func chainsaw():
@@ -863,9 +879,16 @@ func step_cut(quiet=false):
 	progress=0.0
 	raised=1.0
 	for i in blades:
-		if not quiet:spawn_crumbs(2 if full_rack() else 12,blade_x(),.28)
+		if not quiet:
+			if can_slash():spawn_crumbs(6,blade_x(),group.position.y+H[type_id]*.42)
+			else:spawn_crumbs(2 if full_rack() else 12,blade_x(),.28)
 		separate_slice()
-		if full_rack():
+		if can_slash():
+			var slice=pieces[cutn-1]
+			var u=float(i)/blades
+			slice.delay=.095*(u if slash.direction.x>=0 else 1.-u)
+			slice.speed=2.2
+		elif full_rack():
 			var it=pieces[cutn-1]
 			it.delay=.24*i/maxi(1,blades-1)
 			it.speed=1.44
@@ -892,7 +915,7 @@ func separate_slice():
 		pieces[cutn].shell.set_instance_shader_parameter("cut_limits",Vector2(0,5))
 
 func saw(travel):
-	if state!=CUT or raised>0.0 or motor or chainsaw():return
+	if state!=CUT or raised>0.0 or motor or chainsaw() or katana():return
 	drawer_open=false
 	# Only blade displacement cuts. The travel stop remains in place across mouse releases.
 	var prev=drag_z
@@ -1145,6 +1168,7 @@ func set_pieces(dt,snap=false):
 	var lowest=0.0
 	var slide_gap=0.028*t
 	var last_blade=cutn+blade_count()-1
+	var airborne=(state==ENTER and phase<.48) or (state==BAG and phase<0. and slash.descent>0.)
 	# Open fine seams under the descending knives before the slices tip over.
 	var kerf=.012*smoothstep(.22,Rack.CONTACT,progress) if full_rack() else 0.
 	for i in range(pieces.size()-1,-1,-1):
@@ -1161,6 +1185,9 @@ func set_pieces(dt,snap=false):
 			var limit=1.525 if i==0 else 1.035*exp(-0.32*(i-1))+0.053
 			if snap:it.fall=limit
 			if it.get("delay",0.)>0.:it.delay-=dt
+			elif airborne:
+				# Drift apart in flight. Slices pivot only after touching the board.
+				it.fall=minf(limit,it.fall+dt*.22*exp(-i*.26))
 			elif it.fall<limit:
 				it.speed+=dt*(4.4+16*sin(it.fall))
 				it.fall=minf(limit,it.fall+dt*it.speed)
@@ -1172,6 +1199,10 @@ func set_pieces(dt,snap=false):
 			node3.rotation.z=angle
 			node3.rotation.y=0.031*sin(4*i)*sin(angle)
 			node3.position.z=sin(i*2.2+1.6)*(0.065*sin(angle)+0.018*t)
+			if airborne or slash.age<slash.FLASH:
+				var spread=maxf(.70 if airborne else 0.,sin(PI*minf(1.,slash.age/slash.FLASH)))
+				pos-=.066*spread
+				node3.position.z+=.105*spread*sin(i*1.72)
 			next_angle=angle
 			lowest=minf(lowest,pos-sin(angle)*cut_height(it.b))
 		else:
@@ -1199,15 +1230,12 @@ func sync_tool(dt):
 	if rack.visible:
 		rack.pose(self)
 		return
+	if can_slash() or (katana() and state==BAG and slash.age<slash.FLASH):
+		slash.pose(self)
+		return
 	if state!=CUT:return
 	var x=blade_x()
 	var h=cut_height(pieces[cutn].b)+0.095
-	if not motor and tool==ACCORDION:
-		if spread_mm==0. or progress>0.:spread_mm=thickness
-		spread_mm=move_toward(spread_mm,thickness,dt*24.)
-		specialty.spread(blade_count(),spread_mm*U)
-		for j in range(1,blade_count()):h=maxf(h,cut_height(pieces[cutn+j].b)+.095)
-	else:spread_mm=0.
 	var f=progress
 	var y=lerpf(h,0.032,f)
 	if raised>0.0:
@@ -1256,7 +1284,7 @@ func frame_limit(focused):
 	if jars.timer>0. or jars.shower>0. or receipts.landing>0. or receipts.binding>0.:return 60
 	if brush.held or brush.returning>0 or carrying or peeling or playing:return 60
 	if state in [ENTER,SEAL,MOVE] or (state!=IDLE and receipt_age<.85):return 60
-	if state==CUT and (auto_cut() or raised>0 or key_target!=0):return 60
+	if state==CUT and (auto_cut() or raised>0 or key_target!=0 or slash.age<slash.FLASH):return 60
 	if state==BAG and (robot or phase<.7 or (bag_ready and bag_age<.27)):return 60
 	if state==LABEL and (phase<.6 or tag_flight>0):return 60
 	return 24
@@ -1322,7 +1350,11 @@ func advance(dt):
 	if receipt_age==0.0 and dt>0.0:sfx.play("receipt",1.0,-7.0,true)
 	receipt_age+=dt
 	var previous=phase
-	phase+=dt
+	# Stretch only the visible descent, leaving time to aim a midair cut.
+	if slash.age<slash.FLASH:slash.age+=dt
+	if state==ENTER and katana() and phase>=.34 and phase<.48:
+		phase+=dt*(.04 if slash.age<.26 else .145)
+	else:phase+=dt
 	if state in [SEAL,MOVE]:stamped+=dt
 	var opening=drawer_open and not brush.held and can_choose() and receipt_age>0.44
 	drawer_amount=move_toward(drawer_amount,1.0 if opening else 0.0,dt*5.4)
@@ -1355,6 +1387,7 @@ func advance(dt):
 			saw(clampf(dest-drag_z,-dt*6.4,dt*6.4)*112)
 			if abs(drag_z-dest)<0.0001:key_target=0
 	elif state==BAG:
+		if previous<0. and slash.descent>0.:slash.advance(self,dt)
 		if robot and phase>=AUTO_PREP:prepare_bag()
 		if bag_ready:
 			bag_age+=dt
@@ -1513,6 +1546,9 @@ func _input(e):
 			if e.pressed and e.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:accept_letter()
 			return
 		if e.keycode==KEY_SPACE:
+			if not menu and can_slash():
+				if e.pressed:slash.strike(self,Vector2(-.8,-.6) if cutn else Vector2(.8,-.6))
+				return
 			if not menu and chainsaw():
 				playing=e.pressed
 				if not playing and not carrying:stop_chain()
@@ -1554,6 +1590,10 @@ func _input(e):
 		if e.button_index!=MOUSE_BUTTON_LEFT:return
 		if e.pressed:
 			if ui.hit(cursor) or menu:return
+			if can_slash():
+				slash.press(cursor)
+				carrying=true
+				return
 			if brush.press(cursor):return
 			if dispenser.roll_at(cursor)>=0:return
 			if (state==CUT and not motor) or (state==BAG and bag_ready and not robot):
@@ -1570,7 +1610,8 @@ func _input(e):
 			carrying=false
 			peeling=false
 	if e is InputEventMouseMotion and carrying and not menu:
-		if state==CUT and not chainsaw():
+		if can_slash():slash.swipe(self,cursor)
+		elif state==CUT and not chainsaw():
 			var path=e.relative
 			if axis==0:
 				axis_sample+=path
