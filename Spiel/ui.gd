@@ -649,7 +649,7 @@ func title_screen(g):
 	ear(Vector2(111,194),.88,HONEY)
 	text("B A C K S T U B E",142,200,19,HONEY,mono)
 	text("Brotzeit",91,331,108,PAPER,logo)
-	text(localize("切片订单"),103,386,27,LIGHT,head)
+	text(localize("杀面包模拟器"),103,386,27,LIGHT,head)
 	language_switch(g,1080,52)
 	button(Rect2(101,471,360,68),localize("继续游戏") if g.has_save else localize("开始游戏"),"play",0,1,23)
 	if g.has_save:button(Rect2(101,555,360,62),localize("新游戏"),"confirm_new",true,0,21)

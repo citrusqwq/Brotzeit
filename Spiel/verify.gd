@@ -1779,6 +1779,7 @@ func home_test():
 	var lang=g.german
 	click(Vector2(1150 if lang else 1310,76))
 	assert(lang!=g.german)
+	assert(g.get_window().title=="Brotzeit · "+("Mord und Brotschlag" if g.german else "杀面包模拟器"))
 	g.has_save=true
 	await shot("home-continue")
 	click_control("confirm_new")
@@ -1799,6 +1800,7 @@ func home_test():
 	await shot("home-pause")
 	click_control("language")
 	assert(lang==g.german)
+	assert(g.get_window().title=="Brotzeit · "+("Mord und Brotschlag" if g.german else "杀面包模拟器"))
 	g.open_menu(0)
 	assert(g.state==g.CUT and g.serial==1)
 	print("HOME PASS: frozen time, language, cancel, first brief, workbench and pause")

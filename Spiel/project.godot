@@ -1,6 +1,6 @@
 config_version=5
 [application]
-config/name="Brotzeit · 切片订单"
+config/name="Brotzeit · 杀面包模拟器"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Brotzeit-Auftrag"
 run/main_scene="res://main.tscn"

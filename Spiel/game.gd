@@ -213,7 +213,7 @@ func localize(source):
 func set_language(de,remember=false):
 	german=de
 	ui.use_fonts()
-	get_window().title="Brotzeit · "+localize("切片订单")
+	get_window().title="Brotzeit · "+localize("杀面包模拟器")
 	ui.queue_redraw()
 	if remember and not testmode and get_tree().current_scene==self:
 		var prefs=ConfigFile.new()

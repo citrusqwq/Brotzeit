@@ -36,7 +36,7 @@ const TEXT={
 	"备袋":"Beutel",
 	"休息室":"Pause",
 	"工坊":"Ausbau",
-	"切片订单":"Brot auf Bestellung",
+	"杀面包模拟器":"Mord und Brotschlag",
 	"继续游戏":"Weiterspielen",
 	"开始游戏":"Spiel starten",
 	"新游戏":"Neues Spiel",
