@@ -294,9 +294,8 @@ func update(dt):
 		stage=EMPTY
 		liquid=0
 		foam=0
-		g.pub_drinks+=1
 		g.sfx.play("coaster",1.0,-9,true)
-		g.save()
+		g.drink_finished()
 	if stage in [FLOWING,SETTLING]:
 		liquid+=dt*valve*speed
 		var target=minf(.12,liquid*.16)

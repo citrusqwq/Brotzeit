@@ -19,6 +19,8 @@ var edge
 var indicator
 var case_count=-1
 var progress_box
+var truck
+var wheels=[]
 
 func block(parent,x,y,z,w,h,d,m):
 	return g.box(parent,Vector3(w,h,d),Vector3(x,y,z),m)
@@ -209,11 +211,49 @@ func load_belt(kind):
 		conveyor.add_child(copy)
 		belts.append(copy)
 
+func build_truck():
+	truck=g.node(self,Vector3(0,0,2.95))
+	var enamel=g.mat("fff1cf",.33,.16)
+	var cab=g.mat("be4827",.34,.26)
+	var glass=g.mat("204252",.17,.46)
+	g.ao(truck,10.,3.7,Vector3(0,.026,0),.96)
+	block(truck,0,.72,0,7.46,.46,2.08,ink)
+	g.timber(truck,2.59,1.14,2.86,.13,Vector3(-1.07,3.8,0),enamel,.065)
+	block(truck,-1.07,1.26,1.145,5.08,.38,.025,cab)
+	block(truck,-1.07,1.53,1.145,5.08,.072,.025,orange)
+	letters(truck,"Brotzeit",Vector3(-1.07,2.88,1.165),.88,"92371d",g.serif)
+	letters(truck,"B A C K S T U B E",Vector3(-1.07,2.04,1.165),.25,"523420",g.ui.mono)
+	g.timber(truck,1.04,1.105,2.31,.2,Vector3(2.69,3.27,0),cab,.12)
+	g.timber(truck,1.08,1.14,.18,.19,Vector3(2.69,3.35,0),enamel,.05)
+	block(truck,2.77,2.52,1.105,1.41,.99,.028,glass)
+	block(truck,3.73,2.52,0,.024,.99,1.91,glass)
+	block(truck,2.15,1.81,1.128,.28,.071,.06,ink)
+	block(truck,3.59,2.38,1.21,.17,.48,.21,ink)
+	block(truck,3.74,1.24,.82,.078,.28,.42,enamel)
+	block(truck,3.68,.78,0,.36,.28,2.31,edge)
+	for x in [-2.46,2.71]:
+		var hub=g.node(truck,Vector3(x,.594,1.025))
+		wheels.append(hub)
+		g.cylinder(hub,.595,.39,Vector3.ZERO,ink,"z",32)
+		g.cylinder(hub,.37,.09,Vector3(0,0,.2),edge,"z",24)
+		g.cylinder(hub,.19,.12,Vector3(0,0,.232),blue,"z",16)
+		for j in 6:
+			var a=j*PI/3
+			g.cylinder(hub,.041,.046,Vector3(.279*cos(a),.279*sin(a),.25),ink,"z",8)
+
 func update(dt):
 	var s=g.supply
 	conveyor.visible=s.level>0
 	var info=s.rack_info(g.pending_delivery())
 	var filled=mini(20,floori(float(info.count)/info.per))
+	if g.menu==g.VICTORY:
+		if not truck:build_truck()
+		filled=0
+		var distance=15.*pow(clampf((g.intro_time-.48)/2.5,0.,1.),2)
+		truck.visible=distance<15.
+		truck.position.x=distance-.26
+		for hub in wheels:hub.rotation.z=-distance/.595
+	elif truck:truck.hide()
 	if filled!=case_count:
 		case_count=filled
 		for i in rack.size():rack[i].visible=i<filled

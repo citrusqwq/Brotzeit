@@ -614,7 +614,9 @@ func _draw():
 	if g.menu==g.HOME:
 		title_screen(g)
 	elif not g.ticket.number and g.state!=g.IDLE:return
-	elif g.menu==g.PUB:
+	elif g.menu==g.FINALE and g.supply.status==g.Supply.CREDITS:
+		closing_credits(g)
+	elif g.menu in [g.PUB,g.FINALE]:
 		taproom(g)
 	elif g.menu in [g.WAREHOUSE,g.VICTORY]:
 		warehouse_panel(g)
@@ -981,12 +983,13 @@ func warehouse_panel(g):
 	pill(Rect2(665,32,217,76),Color("142635e8"),11)
 	crate_icon(Vector2(695,70),HONEY)
 	order_counts(s,730,70,134)
-	pill(Rect2(42,806,831,60),Color("0e1e2deb"),10)
-	text(localize("A 区"),65,844,19,HONEY,head)
-	text(localize("每箱 %d 袋")%info.per,150,844,18,PAPER,head)
-	text(localize("%d / 20 箱已装满")%floori(float(info.count)/info.per),318,844,18,PAPER,head)
-	var partial=info.count%info.per
-	middle(localize("箱内    %d / %d")%[partial,info.per] if info.count<info.goal else localize("本区已装满"),735,844,17,green if partial else MUTED,head)
+	if not winning:
+		pill(Rect2(42,806,831,60),Color("0e1e2deb"),10)
+		text(localize("A 区"),65,844,19,HONEY,head)
+		text(localize("每箱 %d 袋")%info.per,150,844,18,PAPER,head)
+		text(localize("%d / 20 箱已装满")%floori(float(info.count)/info.per),318,844,18,PAPER,head)
+		var partial=info.count%info.per
+		middle(localize("箱内    %d / %d")%[partial,info.per] if info.count<info.goal else localize("本区已装满"),735,844,17,green if partial else MUTED,head)
 	var x=979
 	pill(Rect2(938,34,463,832),PANEL,20,true)
 	if winning:
@@ -1066,15 +1069,16 @@ func victory(g,x):
 	middle(localize("全 数 交 付"),0,9,25,Color("187059"),head,145)
 	draw_set_transform(Vector2.ZERO,0)
 	text(localize("从一把面包刀，到整仓的面包。"),x,675,21,PAPER,head)
-	text(localize("已完成主线，工坊可以继续营业。"),x,713,17,MUTED)
-	button(Rect2(x,760,380,68),localize("收好回单，继续营业"),"accept",0,1,21)
+	text(localize("这下总该下班了吧。"),x,713,20,HONEY,head,380)
+	button(Rect2(x,760,380,68),localize("收好回单，去接一杯"),"accept",0,1,21)
 
 func taproom(g):
 	var pub=g.pub
 	draw_texture_rect(topfade,Rect2(0,0,1440,208),false)
 	draw_texture_rect(botfade,Rect2(0,753,1440,147),false,Color(1,1,1,1.-pub.sip.reach))
 	text("Brotzeit",54,87,46,PAPER,logo)
-	text("P A U S E N R A U M    /    0,0 %",56,124,15,HONEY,mono)
+	var closing=g.menu==g.FINALE
+	text("F E I E R A B E N D    /    0,0 %" if closing else "P A U S E N R A U M    /    0,0 %",56,124,15,HONEY,mono)
 	pill(Rect2(45,180,368,407),Color("0f202af4"),18,true)
 	text(localize("无酒精小麦啤酒"),76,239,29,PAPER,head,302)
 	text(localize("让泡沫顶刚好碰到金线。"),76,281,18,MUTED)
@@ -1091,8 +1095,11 @@ func taproom(g):
 	elif pub.stage==pub.SETTLING:message=localize("等泡沫站稳。")
 	text(message,76,451,20,PAPER,head,303)
 	line(Vector2(76,486),Vector2(380,486),LOW,1)
-	text(localize("累计喝完"),76,549,20,MUTED,head)
-	text(localize("%d 杯")%g.pub_drinks,255,549,26,HONEY,head)
+	if closing:
+		text(localize("这杯敬你。"),76,549,22,HONEY,head,302)
+	else:
+		text(localize("累计喝完"),76,549,20,MUTED,head)
+		text(localize("%d 杯")%g.pub_drinks,255,549,26,HONEY,head)
 	if not drinking:
 		var marker=pub.cam.unproject_position(pub.to_global(Vector3(0,pub.BASE+pub.HEIGHT*pub.MARK,.63)))
 		line(Vector2(513,marker.y),Vector2(615,marker.y),HONEY,2)
@@ -1103,6 +1110,7 @@ func taproom(g):
 		if pub.stage==pub.SETTLING:action=localize("等一下…")
 		tap(Rect2(555,0,330,814),"pour")
 		button(Rect2(560,814,320,62),action+localize("    空格"),"pour",0,1,22)
+	if closing:return
 	pill(Rect2(1030,48,360,195),PANEL,15,true)
 	text(localize("后厨"),1056,93,22,PAPER,head,188)
 	text(localize("排队  %d 单")%g.inbox.pending.size(),1256,93,17,HONEY,head)
@@ -1121,3 +1129,54 @@ func taproom(g):
 	if g.notice_age>0:progress=g.batch_notice
 	text(progress,1056,204,16,MUTED,head,311)
 	button(Rect2(1100,814,290,62),localize("回工作台    H"),"menu",0,0,21)
+
+func closing_credits(g):
+	var s=g.supply
+	var t=smoothstep(.04,.65,g.intro_time)
+	draw_rect(Rect2(0,0,1440,900),Color(.02,.05,.09,.76*t))
+	if t<=0.:return
+	draw_set_transform(Vector2(0,32*(1.-t)),0)
+	text("F E I E R A B E N D",95,124,19,HONEY,mono)
+	text("Brotzeit",88,226,88,PAPER,logo)
+	text(localize("终于喝上了第一杯啤酒。" if g.pub_drinks==1 else "忙了一天，终于喝上了。"),96,289,26,LIGHT,head,548)
+	line(Vector2(96,344),Vector2(530,344),Color("ffffff55"),1)
+	var credits=[["烤面包","爸爸"],["收银兼接大单","妈妈"],["杀面包","你"],["游戏制作","xygong"],["游戏引擎","Godot Engine"]]
+	for i in credits.size():
+		var y=399+i*52
+		text(localize(credits[i][0]),97,y,19,MUTED,body,230)
+		text(localize(credits[i][1]),342,y,21,PAPER,head,246)
+	text(localize("谢谢你来我们家上班。"),96,694,23,HONEY,head,584)
+	button(Rect2(96,748,426,68),localize("继续营业  ·  无尽模式"),"accept",0,1,22)
+	draw_set_transform(Vector2.ZERO,0)
+	# The last slip is a shift report, not another order.
+	var x=828
+	var y=89-48*(1.-t)
+	var ink=Color("4c3223")
+	var red=Color("a34126")
+	var count=0
+	for n in g.found:count+=n
+	pill(Rect2(x,y,523,702),COUNTER_SLIP,4,true)
+	for j in 35:
+		var px=x+j*14.94
+		draw_colored_polygon(PackedVector2Array([Vector2(px,y+700),Vector2(px+7.5,y+710),Vector2(px+15,y+700)]),COUNTER_SLIP)
+	middle("Brotzeit",x+261,y+77,44,ink,logo)
+	middle(localize("下班小票"),x+261,y+119,21,red,head)
+	var rows=[["完成订单",s.completed_orders()],["已交付袋数",s.shipped],["切出的面包片",s.record.slices],
+		["累计设备金收入",g.euros(s.record.income)],["切过的奇怪东西",count],["扫走的金屑",s.record.gold]]
+	for i in 2:
+		var h=y+150+i*340
+		draw_dashed_line(Vector2(x+34,h),Vector2(x+489,h),Color("a18871"),1.5,6)
+	for i in rows.size():
+		var h=y+202+i*51
+		var label=localize(rows[i][0])
+		if s.record.partial and i in [2,3,5]:label+=" *"
+		text(label,x+40,h,21,ink,body,256)
+		var value=str(rows[i][1])
+		var sz=fitted(value,small,22,176)
+		text(value,x+481-small.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x,h,sz,ink,small)
+	if s.record.partial:middle(localize("* 从本次更新开始记录"),x+261,y+525,16,ink,body,442)
+	draw_set_transform(Vector2(x+261,y+599),-.068)
+	draw_rect(Rect2(-117,-35,234,70),red,false,3)
+	draw_rect(Rect2(-111,-29,222,58),red,false,1)
+	middle(localize("准 予 下 班"),0,9,25,red,head,202)
+	draw_set_transform(Vector2.ZERO,0)

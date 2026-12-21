@@ -170,6 +170,7 @@ func check_break():
 	run(1)
 	await shot("break-preview")
 	g.open_menu(g.PUB)
+	assert(g.menu==g.PUB)
 	run(10)
 	assert(not g.ticket.number)
 	run(2)
@@ -421,6 +422,16 @@ func taproom_test():
 	g.wait_for_item()
 	g.inbox.counter_in=2
 	run(.3)
+	var hotkey=InputEventKey.new()
+	hotkey.keycode=KEY_H
+	hotkey.pressed=true
+	g._input(hotkey)
+	assert(not g.can_rest() and not g.menu and not g.pub)
+	if not full:
+		await shot("before-endless")
+		click(Vector2(1330,738))
+		assert(not g.menu)
+	g.supply.status=g.Supply.ARCHIVED
 	await shot("break")
 	if full:g.open_menu(g.PUB)
 	else:click(Vector2(1330,738))
@@ -841,8 +852,63 @@ func supply_scene_test():
 	collect_batch()
 	assert(g.menu==g.VICTORY and g.money==balance+expected and g.supply.shipped==delivered+1000)
 	await shot("signed")
-	g.accept_letter()
-	assert(g.supply.status==g.Supply.ARCHIVED and g.inbox.freight_in>0)
+	assert(not g.can_rest() and g.depot.truck.visible and g.depot.case_count==0)
+	run(3.2)
+	assert(not g.depot.truck.visible)
+	await shot("feierabend")
+	var earned=g.supply.record.income
+	var slices=g.supply.record.slices
+	assert(earned>=expected and slices>=1000*10)
+	var timer=g.inbox.counter_in
+	if full:g.accept_letter()
+	else:click_control("accept")
+	assert(g.menu==g.FINALE and not g.can_rest() and g.pub.stage==g.pub.EMPTY)
+	for shortcut in [KEY_H,KEY_ESCAPE]:
+		var key=InputEventKey.new()
+		key.keycode=shortcut
+		key.pressed=true
+		g._input(key)
+		assert(g.menu==g.FINALE)
+	assert(not g.supply.can_receive_freight())
+	run(.2)
+	await shot("toast")
+	if full:g.pub.press()
+	else:mouse(Vector2(684,827),true)
+	run(1.5)
+	if full:g.pub.release()
+	else:mouse(Vector2(684,827),false)
+	run(1)
+	assert(g.pub.stage==g.pub.SCORED and g.menu==g.FINALE and g.pub_drinks==0)
+	await shot("toast-ready")
+	if full:g.pub.press()
+	else:click_control("pour")
+	run(.65)
+	assert(g.pub.stage==g.pub.DRINKING)
+	if full:
+		g.save()
+		reload_progress()
+		g.show_pending()
+		assert(g.menu==g.FINALE and g.pub.stage==g.pub.DRINKING)
+	run(4.)
+	assert(g.pub_drinks==1 and g.supply.status==g.Supply.CREDITS and not g.can_rest())
+	if full:
+		reload_progress()
+		g.show_pending()
+		run(1.)
+		assert(g.supply.status==g.Supply.CREDITS and g.pub_drinks==1)
+	assert(g.supply.record.income==earned and g.supply.record.slices==slices)
+	assert(is_equal_approx(g.inbox.counter_in,timer))
+	await shot("credits")
+	if full:g.accept_letter()
+	else:click_control("accept")
+	if full:
+		reload_progress()
+		g.show_pending()
+	assert(not g.menu and g.can_rest() and g.supply.status==g.Supply.ARCHIVED and g.inbox.freight_in>0)
+	await shot("endless")
+	g.open_menu(g.PUB)
+	assert(g.menu==g.PUB and g.pub.stage==g.pub.EMPTY)
+	g.open_menu(0)
 	g.produce(999.0)
 	assert(g.money==balance+expected)
 	# Two identical counter bags share one ticket even after the ending.
@@ -1101,6 +1167,7 @@ func gold_test():
 	g.spawn_crumbs(40,2.,.22)
 	g.crumbs.sweep(Vector2(-1,0),Vector2(6,0))
 	assert(g.money==before+1 and g.gold_remainder==19 and g.crumbs.gold_counts.is_empty())
+	assert(g.supply.record.gold>=39 and g.supply.record.income>=1)
 	if full:
 		g.save()
 		reload_progress()
@@ -1873,6 +1940,7 @@ func start(scene):
 		return
 	if "--supply" in OS.get_cmdline_user_args():
 		await supply_scene_test()
+		if full:DirAccess.remove_absolute(ProjectSettings.globalize_path(g.savefile))
 		get_tree().quit()
 		return
 	assert(g.sfx.fx.size()==46)

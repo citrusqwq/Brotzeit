@@ -8,7 +8,9 @@ const LOTS=[[5,6,8,10],[12,15,18,20],[25,30,35],[40,50,60],[70,80,90,100]]
 const LARGE=1000
 const LANES=[0,1,2,4,8]
 const COST=[3500,6500,12500,24000]
-enum { NOT_STARTED, RUNNING, SIGNED, ARCHIVED }
+# ARCHIVED is endless mode in existing saves. Keep its numeric value.
+enum { NOT_STARTED, RUNNING, SIGNED, ARCHIVED, TOAST, CREDITS }
+var record={"slices":0,"income":0,"gold":0,"partial":false}
 
 var perfect_bags=0
 var returned_bags=0
@@ -65,7 +67,7 @@ func invitation_ready():
 	return status==NOT_STARTED and bulk_intro and level==COST.size() and batches>=FREIGHT_GOAL and jobs.is_empty() and ready.is_empty()
 
 func can_receive_freight():
-	if not bulk_intro or status in [RUNNING,SIGNED] or jobs.size()+ready.size()>=3:return false
+	if not bulk_intro or status not in [NOT_STARTED,ARCHIVED] or jobs.size()+ready.size()>=3:return false
 	# Stop filling the queue when its deliveries will complete the final goal.
 	return status==ARCHIVED or level<COST.size() or batches+jobs.size()+ready.size()<FREIGHT_GOAL
 
@@ -99,6 +101,7 @@ func accept(t,mirror_hit=false):
 	if not t.wholesale:
 		retail_orders+=1
 		shipped+=t.qty
+		record.income+=t.value
 		return t.value
 	var job={"id":t.number,"qty":t.qty,"done":t.packed(),"value":t.value,
 		"lines":t.lines.duplicate(true),"item":t.item,"width":t.width}
@@ -131,6 +134,7 @@ func dispatch(id):
 
 func close_job(job):
 	shipped+=job.qty
+	record.income+=job.value
 	freight+=job.qty
 	batches+=1
 	last=job
@@ -149,6 +153,9 @@ func advance(seconds,loading_id=-1):
 			break
 		var part=set_recipe(job)
 		var n=mini(floori(credit),part.qty-part.done)
+		# Each automatic bag repeats the sample's actual cuts, including its heel.
+		# Older jobs predate the sample counter and used the standard 180 mm loaf.
+		record.slices+=n*part.get("slices",1+floori(175./part.width))
 		part.done+=n
 		job.done+=n
 		if part.get("perfect",false):perfect_bags+=n
@@ -162,12 +169,13 @@ func advance(seconds,loading_id=-1):
 	return finished
 
 func store():
-	return {"perfect_bags":perfect_bags,"returned_bags":returned_bags,"cancelled_orders":cancelled_orders,
+	return {"record":record,"perfect_bags":perfect_bags,"returned_bags":returned_bags,"cancelled_orders":cancelled_orders,
 		"partial_history":partial_history,"retail_orders":retail_orders,"shipped":shipped,"freight":freight,"jobs":jobs,"ready":ready,"level":level,"automatic":automatic,
 		"credit":credit,"batches":batches,"status":status,"last":last,"contract":contract,
 		"bulk_intro":bulk_intro,"started":started}
 
 func restore(data,old_count):
+	record=data.get("record",{"slices":0,"income":0,"gold":0,"partial":true})
 	perfect_bags=data.get("perfect_bags",0)
 	returned_bags=data.get("returned_bags",0)
 	cancelled_orders=data.get("cancelled_orders",0)

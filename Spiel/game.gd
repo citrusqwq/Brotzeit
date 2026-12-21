@@ -38,6 +38,7 @@ const VICTORY=7
 const PUB=8
 const STATS=9
 const HOME=10
+const FINALE=11
 const LANGUAGE_FILE="user://language.cfg"
 const German=preload("res://de.gd")
 var german=false
@@ -47,6 +48,7 @@ var confirm_new=false
 var pub
 var pub_best=0
 var pub_drinks=0
+var toast_serving={}
 var pub_serving={}
 var depot
 var dispenser
@@ -371,11 +373,18 @@ func advertise():
 
 func show_pending():
 	if supply.status==Supply.SIGNED:open_menu(VICTORY)
+	elif supply.status in [Supply.TOAST,Supply.CREDITS]:open_menu(FINALE)
 	elif not supply.started or ticket.letter:open_menu(BRIEF)
 
 func accept_letter():
 	if menu==VICTORY:
+		supply.status=Supply.TOAST
+		open_menu(FINALE)
+		save()
+		return
+	elif menu==FINALE and supply.status==Supply.CREDITS:
 		supply.status=Supply.ARCHIVED
+		pub.restore_serving(pub_serving)
 		inbox.defer_freight(rng)
 		notice_age=0.0
 	elif menu==BRIEF:
@@ -458,7 +467,10 @@ func save():
 	data.set_value("bakery","gold_remainder",gold_remainder)
 	data.set_value("bakery","pub_best",pub_best)
 	data.set_value("bakery","pub_drinks",pub_drinks)
-	data.set_value("bakery","serving",pub.snapshot() if pub else pub_serving)
+	# Keep a legacy half-full glass separate from the one-off closing toast.
+	var closing=supply.status in [Supply.TOAST,Supply.CREDITS]
+	data.set_value("bakery","serving",pub.snapshot() if pub and not closing else pub_serving)
+	if closing and pub:data.set_value("bakery","toast",pub.snapshot())
 	data.set_value("bakery","dispatch",[serial,ticket.store(),inbox.store()])
 	data.set_value("bakery","shop",[money,orders,levels,motor,robot,labeling,tool,thickness,sfx.muted,next_odd,found])
 	data.set_value("bakery","board_catalog",2)
@@ -483,8 +495,9 @@ func restore():
 	pub_best=data.get_value("bakery","pub_best",0)
 	pub_drinks=data.get_value("bakery","pub_drinks",0)
 	pub_serving=data.get_value("bakery","serving",{})
-	if pub:pub.restore_serving(pub_serving)
 	supply.restore(data.get_value("bakery","supply",{}),orders)
+	toast_serving=data.get_value("bakery","toast",{})
+	if pub:pub.restore_serving(toast_serving if supply.status==Supply.TOAST else pub_serving)
 	clear_crumbs(data.get_value("bakery","crumbs",null),data.get_value("bakery","gold_counts",{}))
 	gold_remainder=data.get_value("bakery","gold_remainder",0)
 	var dispatch=data.get_value("bakery","dispatch",[])
@@ -551,7 +564,7 @@ func reset_game():
 	peeling=false
 	money=0;orders=0;thickness=12
 	motor=false;robot=false;menu=0;carrying=false
-	inbox=Arrivals.new();serial=0;pub_best=0;pub_drinks=0;pub_serving={}
+	inbox=Arrivals.new();serial=0;pub_best=0;pub_drinks=0;pub_serving={};toast_serving={}
 	if pub:
 		pub.queue_free()
 		pub=null
@@ -829,6 +842,8 @@ func step_cut(quiet=false):
 			it.speed=1.44
 	if not quiet and reward_sound:sfx.reward(cutn,auto_cut(),board_id==CHRISTMAS)
 	key_target=0.0
+	if type_id<Ticket.UNLOCK.size():
+		supply.record.slices+=blades+int(cutn==pieces.size()-1)
 	if cutn==pieces.size()-1:
 		go_bag()
 		if full_rack():phase=-Rack.SETTLE
@@ -952,6 +967,7 @@ func drop_tag(at,automatic=false):
 	ticket.grade(type_id,widths,picked_tag,centered,automatic,levels[1])
 	if holiday_bonus(ticket.item) and type_id==ticket.item:ticket.payout*=2
 	ticket.patience=-1
+	if supply.use_line(ticket):ticket.lines[ticket.row].slices=pieces.size()
 	money+=supply.accept(ticket,board_id==MIRROR and rng.randi_range(0,1)==1)
 	if not ticket.rejected:
 		if ticket.complete():orders+=1
@@ -1043,10 +1059,12 @@ func flying_crumb(pos,size,tint,spin,v,falling=false):
 	shavings.append({"node":m,"v":v,"r":size,"tint":tint,"falling":falling})
 
 func collect_gold(flakes):
+	supply.record.gold+=flakes
 	gold_remainder+=flakes
 	if gold_remainder<FLAKES_PER_CENT:return
 	var cents=floori(float(gold_remainder)/FLAKES_PER_CENT)
 	gold_remainder%=FLAKES_PER_CENT
+	supply.record.income+=cents
 	money+=cents
 	if gold_time<=0:
 		gold_gain=0
@@ -1201,7 +1219,7 @@ var wake_time=1.0
 func frame_limit(focused):
 	if not focused:return 12
 	if wake_time>0:return 60
-	if menu==PUB and pub.stage in [pub.FLOWING,pub.SETTLING,pub.DRINKING]:return 60
+	if menu in [PUB,FINALE] and pub.stage in [pub.FLOWING,pub.SETTLING,pub.DRINKING]:return 60
 	if menu:return 24
 	if brush.held or brush.returning>0 or carrying or peeling or playing:return 60
 	if state in [ENTER,SEAL,MOVE] or (state!=IDLE and receipt_age<.85):return 60
@@ -1250,6 +1268,9 @@ func advance(dt):
 	if menu:
 		intro_time+=dt
 		if menu in [WAREHOUSE,VICTORY]:depot.update(dt)
+		if menu==FINALE:
+			if supply.status==Supply.TOAST:pub.update(dt)
+			return
 		if menu==PUB:
 			pub.update(dt)
 			if not auto_cut() and state not in [ORDER,BAG,LABEL,SEAL,MOVE]:return
@@ -1356,7 +1377,15 @@ func advance(dt):
 	sync_tool(dt)
 
 func can_rest():
-	return state==IDLE or (state==ORDER and serial>1) or (state==CUT and auto_cut()) or (state==BAG and robot)
+	return supply.status==Supply.ARCHIVED
+
+func drink_finished():
+	pub_drinks+=1
+	if menu==FINALE:
+		supply.status=Supply.CREDITS
+		intro_time=0.
+		ui.hitboxes.clear()
+	save()
 
 func open_menu(id):
 	if id==PUB and not can_rest():return
@@ -1373,12 +1402,13 @@ func open_menu(id):
 	key_target=0
 	menu=id
 	intro_time=0.0
-	if id==PUB:
+	if id in [PUB,FINALE]:
 		if not pub:
 			pub=preload("res://taproom.gd").new()
 			add_child(pub)
 			pub.build(self)
-			pub.restore_serving(pub_serving)
+			if id==PUB:pub.restore_serving(pub_serving)
+		if id==FINALE:pub.restore_serving(toast_serving)
 		pub.show()
 		pub.cam.current=true
 	elif id in [WAREHOUSE,VICTORY]:
@@ -1423,9 +1453,14 @@ func _input(e):
 			elif e.keycode==KEY_F:flip_size()
 			elif e.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE] and not confirm_new:play_game()
 		return
-	if menu==PUB:
+	if menu==FINALE and supply.status==Supply.CREDITS:
+		if e is InputEventMouse:cursor=e.position
+		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:ui.hit(cursor)
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:accept_letter()
+		return
+	if menu in [PUB,FINALE]:
 		if e is InputEventKey and not e.echo:
-			if e.pressed and e.keycode in [KEY_ESCAPE,KEY_H]:open_menu(0)
+			if menu==PUB and e.pressed and e.keycode in [KEY_ESCAPE,KEY_H]:open_menu(0)
 			elif e.keycode==KEY_SPACE:
 				if e.pressed:pub.press()
 				else:pub.release()
