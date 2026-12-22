@@ -998,7 +998,7 @@ func saw(travel):
 	ticket.patience=-1
 	var hard=progress<0.16 or progress>0.88
 	var depth=cut_height(pieces[cutn].b)/H[type_id]
-	var resistance=[4.25,4.0,4.6,5.1,3.8,5.8,4.0,3.55,4.45][type_id]*(0.84+0.16*depth)
+	var resistance=[4.25,4.0,4.6,5.1,3.8,5.8,4.0,3.55,4.45,6.1,3.55,3.05][type_id]*(0.84+0.16*depth)
 	# Integrate through crust boundaries even when the OS coalesces mouse motion.
 	var work=dist*CUT_POWER[tool]*(1.0+0.08*levels[0])/resistance
 	var layers=[[.16,1.62],[.88,.90],[1.,1.36]]
@@ -1169,6 +1169,7 @@ func spawn_crumbs(count,x,y):
 		var side=1 if rng.randf()<0.68 else -1
 		var pos=Vector3(x-0.02,maxf(0.12,y),side*W[type_id]*rng.randf_range(0.7,1.05))
 		var tint=rng.randi_range(0,4) if type_id<4 else type_id+1
+		if type_id>=BRICK:tint=SUGAR+1+(type_id-BRICK)
 		if type_id==BAUM and i%3:tint=3
 		if type_id==STOLLEN:
 			size*=.56

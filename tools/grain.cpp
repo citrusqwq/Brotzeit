@@ -149,7 +149,66 @@ void fruit(){
   }
  }
 }
+// Special deliveries. Coordinates follow bakery.gd's cylindrical UVs.
+void supplies(int kind){
+ for(int y=0;y<W;y++)for(int x=0;x<W;x++){
+  double u=x/double(W),v=y/double(W),a=u-.5,b=v-.5;
+  double cloud=fb(u*9,v*16),g=r()-.5,m=fb(u*120,v*185,3);
+  P p;
+  if(kind==0){
+   // Kiln mottling, sand, clay pores and fine lengthwise extrusion marks.
+   double streak=fb(u*5,v*315,3);
+   p=mix({139,49,26},{237,128,73},.58+.46*cloud+.25*m+.19*streak+.25*g);
+   double pit=fb(u*72,v*112,3)+.36*m+.15*g;
+   p=p*(1-.46*sat((pit-.4)*6)+.36*sat((-pit-.51)*8));
+  }else if(kind==1){
+   double crease=fb(4*u,140*v+cloud,3);
+   p=mix({147,43,20},{236,109,66},.6+.27*cloud+.16*crease+.1*m+.055*g);
+   p=p*(1-.13*exp(-abs(b-.31)*200)-.12*pow(abs(a)*2,10));
+  }else if(kind==2){
+   double X=a+.006*cloud,Y=b+.004*m;
+   double d=hypot(X,Y);
+   double eye=hypot((abs(X)-.16)/.06,(Y+.108)/.088);
+   double grin=hypot(max(0.,abs(X)-.244),Y-.228+2.42*pow(min(abs(X),.244),2));
+   double border=min((.477-d)*51,min((eye-1)*15,(grin-.041)*96));
+   p=mix({157,48,41},{255,175,160},sat(.5+border));
+   p=p*(1+.085*cloud+.1*m+.11*g);
+   p=mix(p,{255,229,199},.52*sat((m+.15*g-.37)*6));
+  }else{
+   // A cream swirl in a translucent sea-glass green bar.
+   double z=kind==3?sin(6.283*b):-2*b;
+   double vein=z+.42+.12*sin(7*u)+.14*cloud;
+   p=mix({44,177,163},{161,237,214},.49+.32*z+.18*cloud+.05*m);
+   p=mix(p,{254,249,217},.85*sat((.18-abs(vein))*17));
+   if(kind==3 && abs(b)<.145){
+    // Debossed oval maker's mark on the top of the bar.
+    auto stamp=[](double A,double B){
+     double shape=abs(hypot(A/.281,B/.09)-1)-.028;
+     int letter=int(floor(A/.092+2.5));
+     if(letter>=0 && letter<5){
+      int bars[]={0x6d,0x79,0x09,0x71,0x79}; // S E I F E
+      double X=(A-(letter-2)*.092)/.030,Y=B/.046;
+      double h=max(0.,abs(X)-.86),w=max(0.,abs(Y)-.5);
+      double seg[]={hypot(h,Y+1),hypot(X-1,max(0.,abs(Y+.5)-.5)),
+       hypot(X-1,max(0.,abs(Y-.5)-.5)),hypot(h,Y-1),
+       hypot(X+1,max(0.,abs(Y-.5)-.5)),hypot(X+1,max(0.,abs(Y+.5)-.5)),hypot(h,Y)};
+      for(int i=0;i<7;i++)if(bars[letter]&(1<<i))shape=min(shape,seg[i]-.16);
+      if(letter==2)shape=min(shape,hypot(X,w)-.16);
+     }
+     return sat(.5-shape*15);
+    };
+    p=p*(1-.30*stamp(a,b)+.19*stamp(a-.003,b-.004));
+   }
+  }
+  im[y][x]=p;
+ }
+}
 int main(int argc,char **argv){
+ if(argc==2 && string(argv[1])=="supplies"){
+  vector<string> names={"ton","darm","gesicht","seife","minze"};
+  for(int i=0;i<5;i++){supplies(i);save(names[i]);}
+  return 0;
+ }
  if(argc==2 && string(argv[1])=="cakes"){
   vector<string> names={"kuvertuere","ringe","zucker","stollen"};
   for(int i=0;i<4;i++){

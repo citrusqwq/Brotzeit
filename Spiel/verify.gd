@@ -1330,11 +1330,13 @@ func christmas_test():
 	rng.seed=2412
 	for holiday in [false,true]:
 		var cakes=0
+		var seen=g.Ticket.discoveries()
+		seen.fill(1)
 		for i in 1800:
 			var slip=g.Ticket.new()
-			slip.issue(18,18,[1,1,1,1,1],rng,1,false,false,holiday)
+			slip.issue(18,18,seen,rng,1,false,false,holiday)
 			if slip.item in g.Ticket.FESTIVE:cakes+=1
-		assert(abs(cakes-(1200 if holiday else 720))<100)
+		assert(abs(cakes-(900 if holiday else 450))<100)
 	g.supply.shipped=16
 	g.orders=16
 	g.inbox.counter_in=100.
@@ -1980,8 +1982,9 @@ func label_machine_test():
 	print("LABEL MACHINE PASS: single purchase, pause, auto select, one payout, reset")
 
 func pastry_test():
-	assert(g.Ticket.discoveries([2,4,1])==[2,4,1,0,0])
-	for id in [g.BAUM,g.STOLLEN]:
+	assert(g.Ticket.discoveries([2,4,1,5,3])==[2,4,1,5,3,0,0,0])
+	assert(g.medals.BOOK[17][0]==g.Ticket.odd_count())
+	for id in [g.BAUM,g.STOLLEN,g.BRICK,g.WURST,g.SOAP]:
 		g.reset_game()
 		g.sfx.muted=true
 		g.supply.shipped=16
@@ -2022,10 +2025,10 @@ func pastry_test():
 		run(.82)
 		await shot("cake%d-pack"%id)
 		g.open_menu(3)
-		if id==g.STOLLEN:await shot("cake-catalog")
+		if id==g.SOAP:await shot("cake-catalog")
 		g.open_menu(0)
 	g.reset_game()
-	print("PASTRY PASS: ticket, manual cuts, loose label, auto labeller, payout, collection")
+	print("SPECIAL ITEMS PASS: ticket, manual cuts, loose label, auto labeller, payout, collection")
 
 func framing_test():
 	for r in [.37,.19,.66,.29]:

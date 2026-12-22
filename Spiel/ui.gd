@@ -151,7 +151,7 @@ func tearing(g):
 
 func subtitle(g,i):
 	if not g.german:return localize(g.CN[i])
-	return ["Runder Laib","Dinkel","Mit Kernen","Roggen","Eingelegt","Härtegrad HB","Nicht essbar","Schicht für Schicht","Mit Puderzucker"][i]
+	return ["Runder Laib","Dinkel","Mit Kernen","Roggen","Eingelegt","Härtegrad HB","Nicht essbar","Schicht für Schicht","Mit Puderzucker","Sechs Löcher","Bitte lächeln!","Mit Minze"][i]
 
 func receipt(g):
 	# A narrow torn strip stays at the outlet while the printed sheet falls.
@@ -240,7 +240,7 @@ func receipt_sheet(g):
 	text("#%04d"%order.number,173,46,18,ink,mono)
 	for dy in [61,167,229]:
 		draw_dashed_line(Vector2(16,dy),Vector2(239,dy),Color(faint,.65),1.4,5.0)
-	text(g.DE[order.item],16,94,23 if order.item==2 else 26,ink,logo)
+	text(g.DE[order.item],16,94,23 if order.item==2 else 26,ink,logo,221)
 	text(subtitle(g,order.item),17,121,17,ink,head,137)
 	if order.patience>0:
 		var tint=fail if order.patience<=20 else accent
@@ -891,25 +891,27 @@ func food_collection(g):
 	for i in 4:
 		var x=276+225*i
 		var unlocked=g.supply.shipped>=g.NEED[i]
-		pill(Rect2(x,260,213,264),INK,13)
-		draw_texture_rect(trays[i],Rect2(x+2,277,209,119),false,Color.WHITE if unlocked else Color("94a3b2"))
-		middle(g.DE[i],x+106,420,21,PAPER,logo)
-		middle(subtitle(g,i),x+106,452,16,MUTED)
-		if unlocked:middle(localize("手动满分  ")+g.euros(g.Ticket.full_price(i,g.levels[1])),x+106,495,17,HONEY,head)
-		else:middle(localize("尚未解锁"),x+106,495,17,MUTED)
-	collection_heading("意外来料",567,g.found.size()-g.found.count(0),g.found.size())
+		pill(Rect2(x,258,213,199),INK,13)
+		draw_texture_rect(trays[i],Rect2(x+16,258,180,102),false,Color.WHITE if unlocked else Color("94a3b2"))
+		middle(g.DE[i],x+106,378,20,PAPER,logo,198)
+		middle(subtitle(g,i),x+106,406,16,MUTED)
+		if unlocked:middle(localize("手动满分  ")+g.euros(g.Ticket.full_price(i,g.levels[1])),x+106,437,16,HONEY,head,202)
+		else:middle(localize("尚未解锁"),x+106,437,16,MUTED)
+	collection_heading("意外来料",496,g.found.size()-g.found.count(0),g.found.size())
 	for i in g.found.size():
-		var x=276+i*180
+		var x=276+(i%4)*225
+		var y=512+(i>>2)*139
 		var id=i+g.NEED.size()
-		pill(Rect2(x,585,168,190),INK,13)
+		pill(Rect2(x,y,213,127),INK,13)
 		if g.found[i]:
-			draw_texture_rect(trays[id],Rect2(x+3,589,162,92),false)
-			middle(localize(g.CN[id]),x+84,698,17,PAPER,head)
-			middle(localize("满分 ")+g.euros(g.Ticket.full_price(id,g.levels[1])*(2 if g.holiday_bonus(id) else 1)),x+84,729,15,HONEY,head)
-			middle(localize("已装 %d 袋")%g.found[i],x+84,760,15,MUTED)
+			draw_texture_rect(trays[id],Rect2(x+2,y,126,72),false)
+			middle(localize(g.CN[id]),x+106,y+101,18,PAPER,head,201)
+			var reward=g.Ticket.full_price(id,g.levels[1])*(2 if g.holiday_bonus(id) else 1)
+			middle(localize("满分 ")+g.euros(reward),x+162,y+34,15,HONEY,head,94)
+			middle(localize("已装 %d 袋")%g.found[i],x+162,y+59,15,MUTED,null,94)
 		else:
-			middle("?",x+84,689,48,LOW,logo)
-			middle(localize("尚未发现"),x+84,729,16,MUTED)
+			middle("?",x+106,y+60,43,LOW,logo)
+			middle(localize("尚未发现"),x+106,y+98,16,MUTED)
 
 func gear_order(costs):
 	var ids=range(costs.size())

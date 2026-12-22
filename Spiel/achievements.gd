@@ -25,7 +25,7 @@ const BOOK=[
 	[1,"木工专业毕业","Gesellenbrief in Holztechnik","用木工手锯切完年轮蛋糕。","Zersäge einen Baumkuchen mit der Handsäge.","它的名字里明明有一棵树。","Da steckt doch ein Baum im Namen."],
 	[1,"削铅笔有这么麻烦吗？","Wo ist der Anspitzer?","用面包毁灭者切完巨型铅笔。","Zersäge einen Bleistift mit dem Brotvernichter.","文具店老板看了会沉默。","Im Schreibwarenladen herrscht betretenes Schweigen."],
 	[1,"圣诞节提前到了","Schon Weihnachten?","在圣诞砧板上切完圣诞果干面包。","Schneide Christstollen auf dem Weihnachtsbrett."],
-	[5,"德国食品安全局正在赶来","Die Lebensmittelkontrolle kommt","集齐全部意外来料图鉴。","Entdecke alle Überraschungen im Brotkatalog."],
+	[8,"德国食品安全局正在赶来","Die Lebensmittelkontrolle kommt","集齐全部意外来料图鉴。","Entdecke alle Überraschungen im Brotkatalog."],
 	[1,"一粒都不能少","Kein Krümel geht verloren","装满第一罐面包屑。","Fülle dein erstes Krümelglas."],
 	[20,"炸猪排原料供应商","Lieferant für Paniermehl","累计装满 20 罐面包屑。","Fülle 20 Krümelgläser."],
 	[1000,"德意志联邦银行","Deutsche Bundesbank","仅靠扫黄金屑累计赚取 €10。","Verdiene 10 € nur durch das Fegen von Goldkrümeln."],

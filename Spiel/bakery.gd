@@ -2,17 +2,20 @@ extends Node3D
 # All cut coordinates are millimetres. Keep the loaf and the board at one physical scale.
 const BAUM=7
 const STOLLEN=8
+const BRICK=9
+const WURST=10
+const SOAP=11
 const DEFAULT_MM=180
 const SPONGE_MM=108
 const U=4.56/DEFAULT_MM
 var length_mm=DEFAULT_MM
 var span=DEFAULT_MM*U
 var start_x=-1.80
-const CN = ["农家圆面包","斯佩耳特小麦面包","葵花籽面包","黑麦面包","一根黄瓜","巨型铅笔","洗碗海绵","年轮蛋糕","圣诞果干面包"]
-const DE = ["Bauernbrot","Dinkelbrot","Sonnenkernbrot","Roggenbrot","Gewürzgurke","Bleistift","Spülschwamm","Baumkuchen","Christstollen"]
-const ACCENT = ["a35025","206959","c07610","772f3a","659036","db6927","268899","763d22","a32536"]
-const W = [2.215,1.34,1.31,1.67,0.70,0.725,1.055,1.205,1.425]
-const H = [1.525,2.36,2.17,1.81,1.40,1.26,1.06,2.41,1.69]
+const CN = ["农家圆面包","斯佩耳特小麦面包","葵花籽面包","黑麦面包","一根黄瓜","巨型铅笔","洗碗海绵","年轮蛋糕","圣诞果干面包","红砖","笑脸香肠","肥皂"]
+const DE = ["Bauernbrot","Dinkelbrot","Sonnenkernbrot","Roggenbrot","Gewürzgurke","Bleistift","Spülschwamm","Baumkuchen","Christstollen","Lochziegel","Gesichtswurst","Seife"]
+const ACCENT = ["a35025","206959","c07610","772f3a","659036","db6927","268899","763d22","a32536","ac4326","bc3653","128474"]
+const W = [2.215,1.34,1.31,1.67,0.70,0.725,1.055,1.205,1.425,1.41,1.045,1.01]
+const H = [1.525,2.36,2.17,1.81,1.40,1.26,1.06,2.41,1.69,1.6,2.09,1.09]
 const KATANA=2
 const CHAINSAW=3
 var specialty=preload("res://special_tools.gd").new()
@@ -448,16 +451,21 @@ func create_space():
 	crumb_atlas.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/krume.png"))
 	bakery_atlas.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/backstube.png"))
 	for i in CN.size():
-		var pic=bakery_surface([0,1,6,7][i]) if i<4 else image_part(["skin","plain","sponge","kuvertuere","zucker"][i-4])
-		var col=surface(pic,["d6d8d1","f9ffff","c9c1b6","afaba2"][i] if i<4 else "ffffff",[1.10,1.25,1.1,1.17,1.1,0.0,2.1,.42,1.5][i])
+		var pic=bakery_surface([0,1,6,7][i]) if i<4 else image_part(["skin","plain","sponge","kuvertuere","zucker","ton","darm","seife"][i-4])
+		var col=surface(pic,["d6d8d1","f9ffff","c9c1b6","afaba2"][i] if i<4 else "ffffff",[1.10,1.25,1.1,1.17,1.1,0.0,2.1,.42,1.5,1.25,.25,.48][i])
 		col.vertex_color_use_as_albedo=true
 		if i in [4,5]:col.roughness=0.36
 		if i==BAUM:col.roughness=.399
+		if i==WURST:col.roughness=.33
+		if i==SOAP:col.roughness=.29
 		skin_img.append(pic)
 		bark.append(baked_material(col,i) if i<4 else col)
-		var heart=bakery_surface([4,5,3,4][i]) if i<4 else image_part(["gurke","graphite","sponge","ringe","stollen"][i-4])
-		var crumb=surface(heart,["e9e5e3","fffef6","e5e1de","c6bdb0"][i] if i<4 else "ffffff",.19 if i in [4,5] else .9)
-		crumb.vertex_color_use_as_albedo=true
+		var crumb=col
+		if i!=BRICK:
+			var heart=bakery_surface([4,5,3,4][i]) if i<4 else image_part(["gurke","graphite","sponge","ringe","stollen","","gesicht","minze"][i-4])
+			crumb=surface(heart,["e9e5e3","fffef6","e5e1de","c6bdb0"][i] if i<4 else "ffffff",.19 if i in [4,5,WURST,SOAP] else .9)
+			crumb.vertex_color_use_as_albedo=true
+			if i==SOAP:crumb.roughness=.45
 		inside.append(crumb)
 		styles.append(mat(ACCENT[i]))
 		label.append(make_label(i))
@@ -468,6 +476,8 @@ func create_space():
 	flake.emission_energy_multiplier=.72
 	matter.append(flake)
 	matter.append(mat("fffcf5"))
+	# Slots 10 and 11 belong to gold and icing in existing saves.
+	for c in ["bd522c","f69489","8ae0c6"]:matter.append(mat(c))
 	create_knife()
 	tools.append(knife)
 	create_hand_saw()
@@ -505,6 +515,17 @@ func profile(theta,k,t):
 		var f=0.045+0.955*clampf(t*5,0,1)
 		var r=h*0.5/cos(fposmod(theta+PI/6,PI/3)-PI/6)
 		return Vector2(h*0.5+r*c*f,r*s*f)
+	if k==BRICK:
+		var edge=1./maxf(absf(c),absf(s))
+		return Vector2((1.+c*edge)*h*.5,s*w*edge)
+	if k==WURST:
+		var f=1.-.065*pow(u,16)
+		return Vector2(w*(1.+c*f),s*w*f)
+	if k==SOAP:
+		# Softly pressed bar with rounded shoulders and a shallow foot.
+		var f=sqrt(1.-.39*pow(u,8))
+		var shape=pow(pow(c,4)+pow(s,4),-.25)
+		return Vector2(h*.5*(1.+c*shape*f),w*s*shape*f)
 	if k==BAUM:
 		# Six slightly uneven ridges left by the comb on the turning spit.
 		var turn=TAU*6*t+.39*sin(12*t+theta)+.16*sin(theta*3)+.21*cos(19*t)
@@ -538,9 +559,15 @@ func profile(theta,k,t):
 func cut_height(mm):
 	return outlines[mm][N>>1][0].y
 
+func item_length(kind,resume_mm=0):
+	if kind==6 and resume_mm!=DEFAULT_MM:return SPONGE_MM
+	if kind==WURST:return 152
+	if kind==SOAP:return 104
+	return DEFAULT_MM
+
 func prepare_shape(kind,resume_mm=0):
 	type_id=kind
-	length_mm=SPONGE_MM if kind==6 and resume_mm!=DEFAULT_MM else DEFAULT_MM
+	length_mm=item_length(kind,resume_mm)
 	span=length_mm*U
 	start_x=-1.80+(DEFAULT_MM-length_mm)*U*0.5
 	var key=Vector2i(kind,length_mm)
@@ -625,6 +652,10 @@ func prepare_shape(kind,resume_mm=0):
 				var crumb=.105*noise.get_noise_3d(x*2.9,y*2.9,z*2.9)+grain*.99
 				y=maxf(0.,y+crumb*smoothstep(.04,.5,y))
 				z+=dir.y*crumb
+			elif kind==WURST:
+				var fold=.011*sin(46*a+3*x)*pow(absf(2*t-1),8)+n*.003
+				z+=dir.y*fold
+				y=maxf(0.,y+dir.x*fold)
 			var pos=Vector3(x,y,z)
 			col.append([pos,uv,color])
 			var chance=0.0
@@ -661,7 +692,30 @@ func ring_face(mm,offset,left):
 			if j and k:join(a,(j-1)*(N+1)+k-1,N+1,left)
 	return solid(a,inside[BAUM])
 
+# A brick is six hollow cells. The cut faces and tunnel walls share a rim
+# so the holes stay open at every thickness, even on a fallen slice.
+func brick_surface(depth,left=false,wall=false):
+	var a=mesh_data()
+	var half=Vector2(H[BRICK]/4.,W[BRICK]/3.)
+	const SEG=32
+	for row in 2:
+		for col in 3:
+			var center=Vector2(2*row+1,2*col-2)*half
+			var base=a[0].size()
+			for k in SEG+1:
+				var ray=Vector2.from_angle(TAU*k/SEG)
+				var edge=center+half*ray/maxf(absf(ray.x),absf(ray.y))
+				var hole=center+ray*.232
+				for side in 2:
+					var v=hole if wall or side==0 else edge
+					var p=Vector3(depth*side if wall else depth,v.x,v.y)
+					var uv=Vector2(p.x*.2,k/float(SEG)) if wall else Vector2(.5+v.y*.29,v.x*.55)
+					put(a,p,uv,Color("713a2a") if wall else Color.WHITE)
+				if k:join(a,base+2*(k-1),2,false if wall else not left)
+	return solid(a,inside[BRICK])
+
 func face(mm,offset,left):
+	if type_id==BRICK:return brick_surface(mm*U-offset,left)
 	if type_id==BAUM:return ring_face(mm,offset,left)
 	var a=mesh_data()
 	var curve=[0.0001,0.5,0.83,0.902,0.939,0.966,0.982,1.0]
@@ -713,6 +767,7 @@ func slice_geometry(from_mm,to_mm):
 	var mantle=solid(a,bark[type_id])
 	var inner
 	var grains
+	if type_id==BRICK:inner=brick_surface((to_mm-from_mm)*U,false,true)
 	if type_id==BAUM:
 		var wall=mesh_data()
 		for mm in [from_mm,to_mm]:
@@ -946,7 +1001,7 @@ func wrap_point(k,t,a,f):
 	var q=profile(a,k,t)
 	var mid=Vector2(H[k]*0.5,0)
 	if k==BAUM:q=mid+Vector2(cos(a),sin(a))*W[k]
-	if k in [0,4,5,STOLLEN]:
+	if k in [0,4,5,STOLLEN,WURST,SOAP]:
 		# Gradually gather the sleeve over its ends, keeping room for the shoulders.
 		var r=profile(a,k,clampf(t,0.12,0.88))
 		if k==0:mid.x=profile(0,k,clampf(t,0.12,0.88)).x*0.5
@@ -1013,7 +1068,7 @@ func make_sticker(p,kind,shift,label_id):
 		if kind==0:angle=lerpf(0.32,1.01,t)+shift.y
 		for i in 29:
 			var u=i/28.0
-			var z=0.5+shift.x+(u-0.5)*(0.274 if kind==0 else (0.32 if kind==6 else 0.248))
+			var z=0.5+shift.x+(u-0.5)*(0.274 if kind==0 else (0.32 if kind in [6,SOAP] else 0.248))
 			put(patch,tag_point(kind,z,angle),Vector2(u,t))
 			if i and j:join(patch,(j-1)*29+i-1,29,true)
 	var sticker=geo(p,solid(patch,label[label_id]),null)

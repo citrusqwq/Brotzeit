@@ -128,20 +128,21 @@ func tally(index,correct):
 	play("check" if correct else "miss",pitch,-9.5,true)
 
 func fall(item):
-	play("fall",[1.0,1.02,1.0,0.98,1.10,1.05,1.04,1.08,.97][item],-6 if item!=6 else -10,true)
+	play("fall",[1.0,1.02,1.0,0.98,1.10,1.05,1.04,1.08,.97,.78,1.08,1.15][item],-6 if item!=6 else -10,true)
 
 func land(item,board):
-	var kind=item-3 if item in [4,5,6] else 0
-	var key=[1.0,0.94,1.03,0.89,1.0,1.0,1.0,1.09,.92][item]
+	var kind=[0,0,0,0,1,2,3,0,0,2,1,3][item]
+	var key=[1.0,0.94,1.03,0.89,1.0,1.0,1.0,1.09,.92,.61,.89,1.22][item]
 	play("land%d"%kind,key*[1.0,1.1,1.42,.89][board],[-4,-5,-7,-9][kind])
 
 func stroke(tool,item,hard,forward,distance,where,depth):
-	var material=item-2 if item in [4,5,6] else (1 if hard else 0)
+	var material=[2,3,4,-1,-1,3,2,4][item-4] if item>=4 else -1
+	if material<0:material=1 if hard else 0
 	# Neighbouring grains overlap. Do not layer two copies of the same take.
 	var take=(previous_grain+random.randi_range(1,4))%5
 	previous_grain=take
 	var speed=smoothstep(0.01,0.49,distance)
-	var pitch=[1.0,0.81,1.08][tool]*[1.0,1.06,0.95,0.89,1.0,0.94,1.04,1.16,.96][item]
+	var pitch=[1.0,0.81,1.08][tool]*[1.0,1.06,0.95,0.89,1.0,0.94,1.04,1.16,.96,.72,.84,1.20][item]
 	pitch*=lerpf(0.91,1.09,speed)*(1.14 if forward else 0.91)
 	var edge=smoothstep(0.20,0.5,absf(where))
 	var release=smoothstep(0.92,1.0,depth)
