@@ -1,6 +1,6 @@
 # Brotzeit · 杀面包模拟器
 
-**在本仓库的 Releases 页面打开最新版本，展开 Assets，只下载与你的电脑对应的一个 ZIP。** 跳过 `Source code`，无需下载整个仓库或安装 Godot。
+**打开 [Releases 最新版本](https://github.com/citrusqwq/Brotzeit/releases/latest)，展开 Assets，只下载与你的电脑对应的一个 ZIP。** 跳过 `Source code`，无需下载整个仓库或安装 Godot。
 
 | 电脑系统 | 下载文件名包含 | 完整解压后 |
 | --- | --- | --- |
