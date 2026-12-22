@@ -13,10 +13,18 @@ func build(out,source):
 	var count=0
 	for dir in ["res://","res://art","res://audio"]:
 		for file in DirAccess.get_files_at(dir):
+			if file=="verify.gd":continue
 			if file.get_extension() not in ["godot","gd","tscn","gdshader","png","webp","wav"]:continue
 			var path=dir.path_join(file)
 			if pack.add_file(path,path)!=OK:return false
 			count+=1
+	# Release runtimes read the global class list even for a project with no
+	# class_name declarations. Generate only this metadata, never copy editor state.
+	var cache=ConfigFile.new()
+	cache.set_value("","list",ProjectSettings.get_global_class_list())
+	var class_file=out.path_join("global_script_class_cache.cfg")
+	if cache.save(class_file)!=OK:return false
+	if pack.add_file("res://.godot/global_script_class_cache.cfg",class_file)!=OK:return false
 	var font_path=source.path_join("NotoSansSC.ttf")
 	if pack.add_file("res://fonts/NotoSansSC.ttf",font_path)!=OK:return false
 	if pack.flush()!=OK:return false

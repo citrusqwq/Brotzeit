@@ -1,5 +1,6 @@
 config_version=5
 [application]
+config/version="0.13.0"
 config/name="Brotzeit · 杀面包模拟器"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Brotzeit-Auftrag"

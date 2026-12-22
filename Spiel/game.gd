@@ -165,7 +165,7 @@ func fit_render_scale():
 	if pixels>0:vp.scaling_3d_scale=clampf(sqrt(1728.*1080./pixels),.25,1.)
 
 func _ready():
-	testmode="--check" in OS.get_cmdline_user_args() or "--verify" in OS.get_cmdline_user_args()
+	testmode=OS.has_feature("editor") and ("--check" in OS.get_cmdline_user_args() or "--verify" in OS.get_cmdline_user_args())
 	fit_window()
 	get_viewport().size_changed.connect(fit_render_scale)
 	fit_render_scale()

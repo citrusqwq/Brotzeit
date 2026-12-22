@@ -3,7 +3,13 @@ var g
 var out=""
 var full=false
 func shot(id):
-	if full:return
+	if full:
+		# The menu builds its interactive controls during drawing. Allow redraws
+		# on headless runs too, without requesting a rendered screenshot.
+		if id.begins_with("home"):
+			g.ui.queue_redraw()
+			for i in 2:await get_tree().process_frame
+		return
 	g.ui.queue_redraw()
 	for i in 3:await get_tree().process_frame
 	await RenderingServer.frame_post_draw

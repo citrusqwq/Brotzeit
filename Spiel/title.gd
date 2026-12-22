@@ -48,7 +48,7 @@ func draw(ui,g):
 	for side in [-1,1]:ui.line(Vector2(end+35,y+side*11),Vector2(end+46,y),INK,3)
 	if g.has_save:option(ui,624,"新游戏","confirm_new")
 	option(ui,690 if g.has_save else 624,"退出游戏","quit")
-	ui.middle("v 0.12.0",CENTER,843,15,Color("d4d8cbb5"),ui.mono)
+	ui.middle("v "+ProjectSettings.get_setting("application/config/version"),CENTER,843,15,Color("d4d8cbb5"),ui.mono)
 
 func option(ui,y,label,key):
 	var hover=ui.tap(Rect2(CENTER-166,y-40,332,60),key,true)
